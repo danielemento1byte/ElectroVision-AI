@@ -44,17 +44,27 @@ Cómo leerla:
 | 1 | **ESP32-CAM** (AI-Thinker) *(solo versión completa)* | placa pequeña negra con una cámara unida por un cable plano |
 | 1 | **Servo SG90** *(opcional, en lugar de los LEDs)* | motorcito azul con cable de 3 colores |
 | 1 | **Buzzer activo** | cilindro negro con una pata más larga |
-| 1 | **Pulsador** (botón de 4 patas) | cuadradito con un botón redondo |
+| 1 | **Pulsador** (botón de 4 patas) *(opcional)* | cuadradito con un botón redondo |
 | 4 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
 | 3 | Resistencia **470 kΩ** (o **1 MΩ** si su kit no trae 470 kΩ) | ver colores en la Parte 2 |
 | 1 | Resistencia **2 kΩ** (o 1 kΩ más; vea el Paso 7) *(solo con cámara)* | ver colores en la Parte 2 |
 | 1 | Capacitor electrolítico **470 µF** (o 100 µF) *(solo con cámara)* | cilindro con una franja blanca (−) |
-| ~25 | Cables **macho-macho** | puntas de metal en ambos extremos |
-| ~10 | Cables **hembra-macho** | un extremo con hueco (se enchufa en un pin), otro con punta |
+| 16 | Cables **macho-macho** (19 con cámara) | puntas de metal en ambos extremos |
+| 4 | Cables **hembra-macho** (10 con cámara, más 1 hembra-hembra) | un extremo con hueco (se enchufa en un pin), otro con punta |
 | — | Para el soporte de la cámara: cartón grueso o una regla, cinta adhesiva | |
 | — | Piezas para probar: resistencias, diodos (1N4007), LED, capacitores, transistores (2N2222) | |
 
 **No necesita** la base ESP32-CAM-MB (si la tiene, sirve como atajo; vea la Parte 10).
+
+**¿Tiene pocos cables?** El circuito está pensado para usar los mínimos:
+
+| Versión | Cables macho-macho | Cables hembra-macho | Qué muestra |
+|---|---|---|---|
+| **Mínima**: zócalo + OLED (sin LEDs ni buzzer) | 9 | 4 | dibujo, nombre, valor y veredicto en la pantalla |
+| **Básica recomendada**: + LEDs y buzzer | 16 | 4 | lo anterior + LED de color y pitido |
+| **Completa**: + cámara | 19 | 10 (+1 hembra-hembra) | lo anterior + comparación con la cámara |
+
+En la versión mínima no use los rieles: salte el Paso 1 y conecte la OLED directo al Arduino (vea la nota del Paso 5).
 
 ---
 
@@ -198,35 +208,31 @@ Coloque el Arduino **debajo** de la protoboard, con el conector USB a la izquier
 
 | ☐ | Qué | Desde | Hasta |
 |---|---|---|---|
-| ☐ | resistencia **470 kΩ** (o 1 MΩ) | agujero **b1** | agujero **b5** |
-| ☐ | resistencia **1 kΩ** | agujero **i1** | agujero **i5** |
-| ☐ | cable corto | **e5** | **f5** (cruza el canal) |
-| ☐ | cable | **c5** | **c24** |
-| ☐ | cable | pin **5** del Arduino | **a1** |
-| ☐ | cable | pin **4** del Arduino | **j1** |
-| ☐ | cable | pin **A0** del Arduino | **a24** |
+| ☐ | resistencia **1 kΩ** (marrón-negro-rojo) | agujero **c4** | agujero **c8** |
+| ☐ | resistencia **470 kΩ** (amarillo-violeta-amarillo) o 1 MΩ | agujero **d8** | agujero **g8** (cruza el canal) |
+| ☐ | cable | pin **4** del Arduino | **a4** |
+| ☐ | cable | pin **5** del Arduino | **j8** |
+| ☐ | cable | pin **A0** del Arduino | **b8** |
 
-**La columna 24 es el terminal T1** del zócalo, donde luego pondrá las piezas.
+**La media columna de arriba de la 8 (a8 a e8) es el terminal T1.** Sus 5 agujeros están unidos por dentro, así que las dos resistencias y el cable de A0 ya quedan conectados sin ningún puente. **a8** es el agujero del zócalo donde luego pondrá las piezas.
 
-> Las patas de las resistencias se doblan en ángulo recto y entran en los agujeros indicados. No importa hacia qué lado miren las bandas de color.
+> Las patas de las resistencias se doblan en ángulo recto, pegadas al cuerpo, y entran en los agujeros indicados. No importa hacia qué lado miren las bandas de color. La de 470 kΩ queda "parada" sobre el canal del centro.
 
 ### Paso 3: terminal T2
 
 ![Paso 3](docs/img/03_terminal_T2.png)
 
-Igual que el Paso 2, pero **7 columnas más a la derecha**:
+Igual que el Paso 2, pero **5 columnas más a la derecha**:
 
 | ☐ | Qué | Desde | Hasta |
 |---|---|---|---|
-| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **b8** | **b12** |
-| ☐ | resistencia **1 kΩ** | **i8** | **i12** |
-| ☐ | cable corto | **e12** | **f12** |
-| ☐ | cable | **c12** | **c26** |
-| ☐ | cable | pin **7** | **a8** |
-| ☐ | cable | pin **6** | **j8** |
-| ☐ | cable | pin **A1** | **a26** |
+| ☐ | resistencia **1 kΩ** | **c9** | **c13** |
+| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **d13** | **g13** |
+| ☐ | cable | pin **6** | **a9** |
+| ☐ | cable | pin **7** | **j13** |
+| ☐ | cable | pin **A1** | **b13** |
 
-**La columna 26 es el terminal T2.**
+**La columna 13 (a13 a e13) es el terminal T2.**
 
 ### Paso 4: terminal T3
 
@@ -234,15 +240,15 @@ Igual que el Paso 2, pero **7 columnas más a la derecha**:
 
 | ☐ | Qué | Desde | Hasta |
 |---|---|---|---|
-| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **b15** | **b19** |
-| ☐ | resistencia **1 kΩ** | **i15** | **i19** |
-| ☐ | cable corto | **e19** | **f19** |
-| ☐ | cable | **c19** | **c28** |
-| ☐ | cable | pin **11** | **a15** |
-| ☐ | cable | pin **10** | **j15** |
-| ☐ | cable | pin **A2** | **a28** |
+| ☐ | resistencia **1 kΩ** | **c14** | **c18** |
+| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **d18** | **g18** |
+| ☐ | cable | pin **10** | **a14** |
+| ☐ | cable | pin **11** | **j18** |
+| ☐ | cable | pin **A2** | **b18** |
 
-**La columna 28 es el terminal T3.** El zócalo de prueba son los agujeros **e24 (T1), e26 (T2) y e28 (T3)**.
+**La columna 18 (a18 a e18) es el terminal T3.** El zócalo de prueba son los agujeros **a8 (T1), a13 (T2) y a18 (T3)**. Si la pieza no alcanza, también sirven e8, e13 y e18 (misma media columna).
+
+> **Por qué así:** cada terminal usa 3 cables y ningún puente (antes eran 5). El circuito eléctrico es exactamente el mismo: lo que cambió es que se aprovecha que la protoboard ya une por dentro los 5 agujeros de cada media columna.
 
 ### Paso 5: pantalla OLED
 
@@ -259,7 +265,9 @@ Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
 
 > **Lea las letras impresas en SU pantalla.** En algunas el orden es VCC-GND-SCL-SDA. Invertir VCC y GND puede dañarla.
 
-### Paso 6: LEDs, buzzer y botón
+> **Versión mínima (sin LEDs ni buzzer):** no hacen falta los rieles. Conecte **VCC → pin 5V** y **GND → pin GND** del Arduino directamente (conector de abajo), y no haga el Paso 1 ni el Paso 6.
+
+### Paso 6: LEDs y buzzer
 
 ![Paso 6](docs/img/06_leds_buzzer_boton.png)
 
@@ -280,11 +288,7 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 | ☐ | buzzer: pata corta | — | **h36** |
 | ☐ | cable | pin **8** del Arduino | **j33** |
 | ☐ | cable | **j36** | riel azul (−) |
-| ☐ | botón, **cruzando el canal** | patas en **e43, e45, f43, f45** | — |
-| ☐ | cable | pin **12** del Arduino | **a43** |
-| ☐ | cable | **j45** | riel azul (−) |
-
-> El botón tiene 4 patas: póngalo **sobre el canal del centro**, dos patas arriba y dos abajo. Si no entra, gírelo 90°.
+> **El botón es opcional** y no está en el dibujo: el inspector mide solo cuando detecta una pieza en el zócalo. Si igual quiere el botón (para repetir una medición sin sacar la pieza): póngalo **sobre el canal del centro** con patas en **e43, e45, f43, f45**, un cable del pin **12** a **a43** y otro de **j45** al riel azul (−).
 
 > **¿Prefiere el servo (aguja) en lugar de los LEDs?** No arme los 3 LEDs; conecte el servo como en el dibujo de abajo y en la Parte 7 ponga `INDICADOR_LEDS 0`. Ojo: el servo consume ~250 mA al moverse y, con la cámara conectada, el total pasa los 500 mA del USB (la cámara se reinicia).
 >
@@ -293,7 +297,8 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 ### Revisión antes de enchufar
 
 - ☐ Ningún cable une directamente el riel rojo (+) con el riel azul (−).
-- ☐ Las columnas 24, 26 y 28 tienen cada una 2 cables (uno del pin A y otro de la columna del nodo).
+- ☐ En las columnas 8, 13 y 18 (mitad de arriba) hay: el cable del pin A en la fila b, una pata de la 1 kΩ en la fila c y una pata de la 470 kΩ en la fila d. La fila a queda libre para la pieza.
+- ☐ Ninguna resistencia de 1 kΩ toca la columna de otro terminal.
 - ☐ La OLED tiene VCC en (+) y GND en (−).
 - ☐ No hay ningún cable en los pines **0** y **1** del Arduino.
 
@@ -323,17 +328,21 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 
 **Medir una pieza:**
 1. Las **piezas a medir** sí se pueden poner y quitar con el Arduino enchufado: el zócalo trabaja a 5 V y menos de 5 mA. (Los **cables** no.)
-2. Ponga una resistencia de **10 kΩ** con una pata en **e24 (T1)** y la otra en **e28 (T3)**.
+2. Ponga una resistencia de **10 kΩ** con una pata en **a8 (T1)** y la otra en **a18 (T3)**.
 3. En la caja de texto del Monitor Serie escriba `e` y pulse **Enter**.
 
-✅ **Prueba:** aparece `RES 9.9… kohm` (o parecido) en el monitor y en la OLED.
+✅ **Prueba:** aparece `RES 9.9… kohm` (o parecido) en el monitor. En la OLED se ve el **dibujo de una resistencia**, su nombre y su valor.
 
 Pruebe también:
-- un **diodo** 1N4007 en T1 y T3 → `DIO Vf=0.6… V`;
+- un **diodo** 1N4007 en T1 y T3 → `DIO Vf=0.6… V` y el dibujo del diodo. Un **LED** sale con su propio dibujo (Vf mayor que 1.5 V);
 - un **capacitor** de 100 nF en T1 y T3 → `CAP …nF`. Los electrolíticos van con la **pata larga (+) en T1**, y descargados;
-- un **transistor** 2N2222 con sus 3 patas en **e24, e26, e28** (abra un poco las patas) → `TRA NPN hFE=…`.
+- un **transistor** 2N2222 con sus 3 patas en **a8, a13, a18** (abra un poco las patas) → `TRA NPN hFE=…`. La pantalla dibuja el símbolo NPN o PNP y dice qué pata es B, C y E.
 
-**Inspeccionar piezas recuperadas (versión básica):** simplemente inserte la pieza en el zócalo; en unos segundos el Arduino la mide solo (o pulse el botón). Mire el LED:
+![Lo que muestra la OLED para cada pieza](docs/img/oled_pantallas.png)
+
+*Pantallas reales del programa, generadas por el banco de pruebas del emulador: el dibujo del componente, su nombre, el valor medido, sus patas y el veredicto.*
+
+**Inspeccionar piezas recuperadas (versión básica):** simplemente inserte la pieza en el zócalo; en unos segundos el Arduino la mide solo (o pulse el botón, si lo puso). Mire el LED:
 
 | LED | Buzzer | Resultado | Qué hacer con la pieza |
 |---|---|---|---|
@@ -525,7 +534,7 @@ La que decide es la medición eléctrica. Si la cámara no responde o no está s
 | La OLED muestra basura | Es de 1.3": ponga `OLED_SH1106 1` |
 | `ESP32-CAM: NO responde` | IO14→pin 2, pin 3→divisor→IO15, GND común, `USAR_CAMARA 1`, modo USO |
 | Las resistencias medidas saltan | Contactos flojos: empuje bien las patas en la protoboard |
-| Siempre da NO CONCLUYENTE | Patas sucias u oxidadas, o la pieza no toca bien los agujeros e24/e28 |
+| Siempre da NO CONCLUYENTE | Patas sucias u oxidadas, o la pieza no toca bien los agujeros a8/a18 |
 | Piezas sanas salen REVISAR «Vision != electrico» | La cámara está mal entrenada o la luz cambió: vuelva a entrenar, o ponga `USAR_CAMARA 0` |
 | Un LED nunca enciende | Está al revés (la pata larga va hacia el cable del pin) o falta su resistencia al riel − |
 | El panel dice «Conecte …» | Falta conectar ese dispositivo en la pestaña 4 · Diagnóstico |

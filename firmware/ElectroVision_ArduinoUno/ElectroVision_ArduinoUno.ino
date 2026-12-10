@@ -36,6 +36,7 @@
 #include <Servo.h>
 #include "SSD1306Ascii.h"
 #include "SSD1306AsciiWire.h"
+#include "iconos_oled.h"     // simbolos de circuito 40x32 para la OLED (en flash)
 
 // ----------------------------- CONFIGURACION --------------------------------
 #define USAR_CAMARA      1   // 0 = modo solo electrico (pruebas sin ESP32-CAM)
@@ -529,20 +530,73 @@ void pantallaMidiendo() {
   oled.set1X(); oled.println(F("No retire la pieza"));
 }
 
+// Un diodo con Vf alta es un LED: Si ~0.6-0.7 V, Schottky/Ge ~0.2-0.4 V,
+// LED rojo ~1.8 V, verde ~2.1 V, azul/blanco ~3 V.
+const float VF_LED = 1.5;
+
+// Dibuja un icono 40x32 escribiendo sus bytes directo en la RAM de la OLED,
+// pagina por pagina: no necesita un buffer de pantalla (ahorra 1 KB de RAM).
+void dibujarIcono(uint8_t ico) {
+  for (uint8_t p = 0; p < ICONO_PAGINAS; p++) {
+    oled.setCursor(0, p);
+    for (uint8_t x = 0; x < ICONO_ANCHO; x++)
+      oled.ssd1306WriteRam(pgm_read_byte(&ICONOS[ico][p * ICONO_ANCHO + x]));
+  }
+}
+
+uint8_t iconoDe(const ResultadoElectrico &e) {
+  switch (e.clase) {
+    case C_RES: return ICO_RES;
+    case C_CAP: return ICO_CAP;
+    case C_DIO: return e.valor >= VF_LED ? ICO_LED : ICO_DIO;
+    case C_TRA: return e.npn ? ICO_NPN : ICO_PNP;
+    case C_ABIERTO: return ICO_ABIERTO;
+    case C_CORTO: return ICO_CORTO;
+    default: return ICO_INDET;
+  }
+}
+
+const __FlashStringHelper *nombreLargo(const ResultadoElectrico &e) {
+  switch (e.clase) {
+    case C_RES: return F("RESISTENCIA");
+    case C_CAP: return F("CAPACITOR");
+    case C_DIO: return e.valor >= VF_LED ? F("LED") : F("DIODO");
+    case C_TRA: return F("TRANSISTOR");
+    case C_ABIERTO: return F("ABIERTO");
+    case C_CORTO: return F("CORTO");
+    default: return F("NO IDENTIF.");
+  }
+}
+
+// Pantalla de resultado (128x64):
+//   [icono 40x32] nombre / NPN-PNP / valor / camara
+//   terminales | ESTADO (doble tamano) | motivo
 void mostrarResultado(const ResultadoVision &v, const ResultadoElectrico &e, Estado est,
                       const __FlashStringHelper *motivo, unsigned long ms) {
   oled.clear();
   oled.set1X();
-  oled.print(F("Vis: "));
-  if (v.ok) { oled.print(NOMBRE_CLASE[v.clase]); oled.print(F(" (")); oled.print(v.conf, 2); oled.println(')'); }
-  else oled.println(F("sin camara"));
-  oled.print(F("Ele: ")); oled.print(NOMBRE_CLASE[e.clase]); oled.print(' '); imprimirValor(oled, e); oled.println();
+  dibujarIcono(iconoDe(e));
+  const uint8_t X = ICONO_ANCHO + 6;
+  oled.setCursor(X, 0); oled.print(nombreLargo(e));
+  if (e.clase == C_TRA) { oled.setCursor(X, 1); oled.print(e.npn ? F("NPN") : F("PNP")); }
+  oled.setCursor(X, 2);
+  switch (e.clase) {
+    case C_RES: case C_CAP: imprimirValor(oled, e); break;
+    case C_DIO: oled.print(F("Vf=")); oled.print(e.valor, 2); oled.print(F(" V")); break;
+    case C_TRA: oled.print(F("hFE=")); oled.print(e.valor, 0); break;
+    default: break;
+  }
+  oled.setCursor(X, 3); oled.print(F("Cam: "));
+  if (v.ok) { oled.print(NOMBRE_CLASE[v.clase]); oled.print(' '); oled.print(v.conf, 2); }
+  else oled.print(F("--"));
+  oled.setCursor(0, 4);
+  if (e.clase <= C_TRA || e.clase == C_CORTO) imprimirTerminales(oled, e);
+  oled.setCursor(0, 5);
   oled.set2X();
-  oled.println(est == NO_CONCLUYENTE ? "NO CONCL." : NOMBRE_ESTADO[est]);
+  oled.print(est == NO_CONCLUYENTE ? "NO CONCL." : NOMBRE_ESTADO[est]);
   oled.set1X();
-  imprimirTerminales(oled, e); oled.println();
-  oled.println(motivo);
-  oled.print(F("t = ")); oled.print(ms); oled.print(F(" ms  #")); oled.println(numPrueba);
+  oled.setCursor(0, 7); oled.print(motivo);
+  (void)ms;                          // el tiempo va por Serial (linea RESULTADO)
 }
 
 // Linea CSV para el registro de pruebas en PC:

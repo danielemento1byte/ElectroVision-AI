@@ -89,21 +89,25 @@ cable(1, ruta_inf("5V", hoyo("+40"), 0), COL["5V"], "5V → riel rojo (+)")
 cable(1, ruta_inf("GND", hoyo("-38"), 1), COL["GND"], "GND → riel azul (−)")
 
 # Pasos 2-4: los 3 terminales
-TERM = [  # (paso, c, pinRL, pinRH, pinA, socket, nombre)
-    (2, 1, "4", "5", "A0", 24, "T1"),
-    (3, 8, "6", "7", "A1", 26, "T2"),
-    (4, 15, "10", "11", "A2", 28, "T3"),
+TERM = [  # (paso, columna del nodo, pinRL, pinRH, pinA, nombre, niveles de los cables RL/RH)
+    (2, 8, "4", "5", "A0", "T1", (0.0, 0.6)),
+    (3, 13, "6", "7", "A1", "T2", (1.2, 1.7)),
+    (4, 18, "10", "11", "A2", "T3", (2.7, 3.2)),
 ]
-for k, (p, c, prl, prh, pa, s, nom) in enumerate(TERM):
-    n = c + 4
-    resis(p, f"b{c}", f"b{n}", "470 kΩ (o 1 MΩ)", M470K)
-    resis(p, f"i{c}", f"i{n}", "1 kΩ", M1K)
-    puente(p, f"e{n}", f"f{n}", COL["SKT"])
-    cable(p, [hoyo(f"c{n}"), (n, 13.2), (s, 13.2), hoyo(f"c{s}")] if False else
-          [hoyo(f"c{n}"), (n + 0.5, 10.6), (s - 0.5, 10.6), hoyo(f"c{s}")], COL["SKT"])
-    cable(p, ruta_sup(prl, hoyo(f"j{c}"), 0 + k * 0.0), COL["RL"], f"pin {prl}")
-    cable(p, ruta_sup(prh, hoyo(f"a{c}"), 1) + [], COL["RH"], f"pin {prh}")
-    cable(p, ruta_inf(pa, hoyo(f"a{s}"), 2 + k), COL["AN"], pa)
+# Circuito con el MINIMO de cables: la mitad de arriba de la columna N ES el
+# nodo del terminal (5 agujeros unidos por dentro), sin puentes:
+#   aN = zocalo (la pieza) · bN = cable del pin A · cN = pata de la 1 kOhm
+#   dN = pata de la 470 kOhm, que cruza el canal hasta gN · el pin RH llega a jN
+#   la 1 kOhm va de c(N-4) a cN y su pin llega a a(N-4)
+for k, (p, n, prl, prh, pa, nom, (nv_rl, nv_rh)) in enumerate(TERM):
+    resis(p, f"c{n - 4}", f"c{n}", "1 kΩ", M1K)
+    resis(p, f"d{n}", f"g{n}", "470 kΩ", M470K)
+    cable(p, ruta_sup(prl, hoyo(f"a{n - 4}"), nv_rl), COL["RL"], f"pin {prl}")
+    cable(p, ruta_sup(prh, hoyo(f"j{n}"), nv_rh), COL["RH"], f"pin {prh}")
+    ri = ruta_inf(pa, hoyo(f"b{n}"), 2 + k)
+    # sube entre columnas (x = N - 1.5) para no tapar la 470 kOhm vertical
+    cable(p, ri[:-2] + [(n - 1.5, ri[-2][1]), (n - 1.5, 11), hoyo(f"b{n}")], COL["AN"], pa)
+    EL.append(dict(t="zocalo", paso=p, col=n, nombre=nom))
 
 # Paso 5: OLED
 cable(5, [OPIN["GND"], (35, -6.5), (35, -2.2)], COL["GND"])
@@ -131,10 +135,13 @@ for pin, ruta, ca, colr, nom in LEDS:
 EL.append(dict(t="buzzer", paso=6, a="h33", b="h36"))
 cable(6, ruta_sup("8", hoyo("j33"), 2.2), COL["BUZ"], "pin 8")
 puente(6, "j36", "-36", COL["GND"])
-EL.append(dict(t="boton", paso=6, cols=(43, 45)))
-cable(6, ruta_sup("12", hoyo("a43"), 3.2) if False else
-      [PIN["12"], (PIN["12"][0], -5.0), (42.2, -5.0), (42.2, 13.4), (43, 13.4), hoyo("a43")], COL["BTN"], "pin 12")
+# El boton es opcional (la deteccion automatica inspecciona al insertar la
+# pieza): no se dibuja en el circuito recomendado para ahorrar 2 cables.
+EL.append(dict(t="boton", paso=6, cols=(43, 45), var="boton"))
+cable(6, [PIN["12"], (PIN["12"][0], -5.0), (42.2, -5.0), (42.2, 13.4), (43, 13.4), hoyo("a43")], COL["BTN"], "pin 12")
+EL[-1]["var"] = "boton"
 puente(6, "j45", "-45", COL["GND"])
+EL[-1]["var"] = "boton"
 
 # Paso 7: ESP32-CAM (modo USO)
 cable(7, [EPIN["5V"], (EX0 - 1.5, EPIN["5V"][1]), (EX0 - 1.5, -1.2), (52, -1.2)], COL["5V"], "5V ← riel +")
@@ -231,12 +238,22 @@ def dibujar_resistencia(ax, a, b, valor, bandas, on):
     c = "#999" if not on else "#444"
     ax.plot([x1, x2], [y1, y2], color=c, lw=1.6, zorder=5)
     xm, ym = (x1 + x2) / 2, (y1 + y2) / 2
-    ax.add_patch(FancyBboxPatch((xm - 1.3, ym - 0.38), 2.6, 0.76, boxstyle="round,pad=0.08", fc="#e9d3a7" if on else "#eee", ec=c, zorder=6))
-    for i, bc in enumerate(bandas + ["#c9a227"]):
-        ax.add_patch(Rectangle((xm - 0.95 + i * 0.5, ym - 0.38), 0.22, 0.76, fc=bc if on else "#ddd", ec="none", zorder=7))
+    vertical = abs(x1 - x2) < 1e-6
+    if vertical:   # cruza el canal: cuerpo vertical
+        ax.add_patch(FancyBboxPatch((xm - 0.38, ym - 1.3), 0.76, 2.6, boxstyle="round,pad=0.08", fc="#e9d3a7" if on else "#eee", ec=c, zorder=6))
+        for i, bc in enumerate(bandas + ["#c9a227"]):
+            ax.add_patch(Rectangle((xm - 0.38, ym + 0.73 - i * 0.5), 0.76, 0.22, fc=bc if on else "#ddd", ec="none", zorder=7))
+    else:
+        ax.add_patch(FancyBboxPatch((xm - 1.3, ym - 0.38), 2.6, 0.76, boxstyle="round,pad=0.08", fc="#e9d3a7" if on else "#eee", ec=c, zorder=6))
+        for i, bc in enumerate(bandas + ["#c9a227"]):
+            ax.add_patch(Rectangle((xm - 0.95 + i * 0.5, ym - 0.38), 0.22, 0.76, fc=bc if on else "#ddd", ec="none", zorder=7))
     if on:
-        ax.text(min(x1, x2) + 0.5, ym + 0.55, valor, fontsize=6.5, ha="left", va="bottom", zorder=12,
-                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+        if vertical:
+            ax.text(xm + 0.6, ym, valor, fontsize=6.5, ha="left", va="center", zorder=12,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+        else:
+            ax.text(min(x1, x2) + 0.5, ym + 0.55, valor, fontsize=6.5, ha="left", va="bottom", zorder=12,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
     for x, y in ((x1, y1), (x2, y2)):
         ax.add_patch(Circle((x, y), 0.25, fc=c, zorder=6))
 
@@ -248,7 +265,12 @@ def dibujar_cable(ax, e, on):
         ax.add_patch(Circle((x, y), 0.3, fc=e["color"] if on else GRIS, ec="black" if on else "none", lw=0.6, zorder=10 if on else 3))
 
 def dibujar_extra(ax, e, on):
-    if e["t"] == "buzzer":
+    if e["t"] == "zocalo":
+        x = e["col"]
+        ax.add_patch(Circle((x, 12), 0.55, fc="none", ec=COL["SKT"] if on else "#bbb", lw=2.5, zorder=11))
+        ax.text(x, 13.1, e["nombre"], fontsize=9, weight="bold", ha="center", va="center", zorder=12,
+                color=COL["SKT"] if on else "#999")
+    elif e["t"] == "buzzer":
         (x1, y1), (x2, _) = hoyo(e["a"]), hoyo(e["b"])
         xm = (x1 + x2) / 2
         ax.add_patch(Circle((xm, y1 + 0.3), 2.0, fc="#151515" if on else "#e5e5e5", ec="#000", zorder=6))
@@ -304,7 +326,7 @@ def dibujar_extra(ax, e, on):
 def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None, mostrar_servo=None, var="led"):
     fig, ax = plt.subplots(figsize=(17, 11.5), dpi=100)
     ax.set_xlim(-8, NCOL + 12)
-    ax.set_ylim(AY0 - 9, 17.5)
+    ax.set_ylim(AY0 - 12.5, 17.5)
     ax.set_aspect("equal")
     ax.axis("off")
     dibujar_protoboard(ax)
@@ -345,10 +367,10 @@ def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None,
             pass
     ax.set_title(titulo, fontsize=17, weight="bold", loc="left", pad=12)
     if notas:
-        ax.text(-7.5, AY0 - 3.5, "\n".join(notas), fontsize=10.5, va="top", ha="left",
+        ax.text(-7.5, AY0 - 7.4, "\n".join(notas), fontsize=10.5, va="top", ha="left",
                 bbox=dict(boxstyle="round,pad=0.5", fc="#fff8d6", ec="#e0c040"))
     if resaltar_paso is not None:
-        ax.text(NCOL + 11.5, AY0 - 3.5, "En color: lo que se agrega en este paso\nEn gris: lo que ya estaba", fontsize=9, ha="right", va="top", color="#555")
+        ax.text(NCOL + 11.5, AY0 - 7.4, "En color: lo que se agrega en este paso\nEn gris: lo que ya estaba", fontsize=9, ha="right", va="top", color="#555")
     fig.savefig(os.path.join(OUT, nombre), bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
@@ -440,29 +462,28 @@ fig_protoboard(); fig_arduino(); fig_esp32(); fig_soporte(); fig_divisor()
 figura(1, 1, "Paso 1 · Alimentación: 5V y GND del Arduino a los rieles de abajo", "01_alimentacion.png",
        ["Cable ROJO:  pin 5V del Arduino  →  cualquier agujero del riel rojo (+) de abajo",
         "Cable NEGRO: pin GND del Arduino  →  cualquier agujero del riel azul (−) de abajo"])
-figura(2, 2, "Paso 2 · Terminal T1 (columnas 1 a 5 y zócalo en la columna 24)", "02_terminal_T1.png",
-       ["Resistencia 470 kΩ (amarillo-violeta-amarillo): de b1 a b5      ·   Resistencia 1 kΩ (marrón-negro-rojo): de i1 a i5",
-        "Puente corto: de e5 a f5 (cruza el canal)   ·   Cable: de c5 a c24 (lleva el nodo al zócalo T1)",
-        "Cable VERDE: pin 5 → a1   ·   Cable AZUL: pin 4 → j1   ·   Cable VIOLETA: pin A0 → a24"])
-figura(3, 3, "Paso 3 · Terminal T2 (columnas 8 a 12 y zócalo en la columna 26)", "03_terminal_T2.png",
-       ["Resistencia 470 kΩ: de b8 a b12   ·   Resistencia 1 kΩ: de i8 a i12",
-        "Puente corto: de e12 a f12   ·   Cable: de c12 a c26",
-        "Cable VERDE: pin 7 → a8   ·   Cable AZUL: pin 6 → j8   ·   Cable VIOLETA: pin A1 → a26"])
-figura(4, 4, "Paso 4 · Terminal T3 (columnas 15 a 19 y zócalo en la columna 28)", "04_terminal_T3.png",
-       ["Resistencia 470 kΩ: de b15 a b19   ·   Resistencia 1 kΩ: de i15 a i19",
-        "Puente corto: de e19 a f19   ·   Cable: de c19 a c28",
-        "Cable VERDE: pin 11 → a15   ·   Cable AZUL: pin 10 → j15   ·   Cable VIOLETA: pin A2 → a28"])
+figura(2, 2, "Paso 2 · Terminal T1: columna 8 (zócalo en a8) · 2 resistencias y 3 cables", "02_terminal_T1.png",
+       ["Resistencia 1 kΩ (marrón-negro-rojo): de c4 a c8   ·   Resistencia 470 kΩ (amarillo-violeta-amarillo): de d8 a g8 (cruza el canal)",
+        "Cable AZUL: pin 4 → a4   ·   Cable VERDE: pin 5 → j8   ·   Cable VIOLETA: pin A0 → b8",
+        "a8, b8, c8 y d8 están unidos por dentro: esa media columna ES el terminal T1 (no hace falta ningún puente)."])
+figura(3, 3, "Paso 3 · Terminal T2: columna 13 (zócalo en a13)", "03_terminal_T2.png",
+       ["Resistencia 1 kΩ: de c9 a c13   ·   Resistencia 470 kΩ: de d13 a g13 (cruza el canal)",
+        "Cable AZUL: pin 6 → a9   ·   Cable VERDE: pin 7 → j13   ·   Cable VIOLETA: pin A1 → b13"])
+figura(4, 4, "Paso 4 · Terminal T3: columna 18 (zócalo en a18)", "04_terminal_T3.png",
+       ["Resistencia 1 kΩ: de c14 a c18   ·   Resistencia 470 kΩ: de d18 a g18 (cruza el canal)",
+        "Cable AZUL: pin 10 → a14   ·   Cable VERDE: pin 11 → j18   ·   Cable VIOLETA: pin A2 → b18",
+        "El zócalo de prueba son los agujeros a8 (T1), a13 (T2) y a18 (T3)."])
 figura(5, 5, "Paso 5 · Pantalla OLED (cables hembra-macho)", "05_oled.png",
        ["OLED GND → riel azul (−)   ·   OLED VCC → riel rojo (+)",
         "OLED SCL → pin A5 del Arduino   ·   OLED SDA → pin A4 del Arduino",
         "¡Lea las letras de SU pantalla! En algunas el orden es VCC-GND-SCL-SDA."])
-figura(6, 6, "Paso 6 · LEDs indicadores, buzzer y botón", "06_leds_buzzer_boton.png",
+figura(6, 6, "Paso 6 · LEDs indicadores y buzzer", "06_leds_buzzer_boton.png",
        ["LED rojo: pata larga en f20, corta en f21 · 330 Ω de j21 al riel − · pin 13 → g20   (pata larga = + = ánodo)",
         "LED verde: f30 / f31 · 330 Ω de j31 al riel − · pin 9 → g30      LED amarillo: f39 / f40 · 330 Ω de j40 al riel − · pin A3 → g39",
-        "Buzzer: + en h33, − en h36 · pin 8 → j33 · j36 al riel −      Botón: e43, e45, f43, f45 · pin 12 → a43 · j45 al riel −"])
+        "Buzzer: + en h33, − en h36 · pin 8 → j33 · j36 al riel −      (El botón es opcional: el inspector mide solo al insertar la pieza)"])
 figura(6, 6, "Paso 6 (alternativa) · Servo en lugar de los LEDs", "06b_servo_opcional.png",
        ["Solo si prefiere la aguja del servo: ponga INDICADOR_LEDS 0 en el programa y NO arme los 3 LEDs.",
-        "Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9.   Buzzer y botón: igual que con LEDs.",
+        "Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9.   Buzzer: igual que con LEDs.",
         "Ojo: el servo consume ~250 mA al moverse; con la cámara se supera el límite del USB (500 mA)."], var="servo")
 figura(7, 7, "Paso 7 · ESP32-CAM (conexión de USO, queda siempre)", "07_esp32cam.png",
        ["ESP32 5V → riel rojo (+)   ·   ESP32 GND → riel azul (−)   ·   ESP32 IO14 → pin 2 del Arduino (directo)",

@@ -98,13 +98,40 @@ const adc = new AVRADC(cpu, adcConfig);
 const twi = new AVRTWI(cpu, twiConfig, FREQ);
 const ahora = () => cpu.cycles / FREQ;
 
-// OLED simulada: responde ACK en 0x3C
-let oledBytes = 0;
+// OLED simulada: responde ACK en 0x3C y decodifica el protocolo SSD1306
+// (byte de control 0x00 = comandos, 0x40 = datos; paginas 0xB0-0xB7 y
+// columna 0x00-0x1F) en una imagen 128x64 para revisar lo que se dibuja.
+let oledBytes = 0, oledPrimero = true, oledDatos = false, oledPag = 0, oledCol = 0;
+const oledRAM = new Uint8Array(128 * 8);
+function oledComando(b) {
+  if (b >= 0xb0 && b <= 0xb7) oledPag = b & 7;
+  else if (b <= 0x0f) oledCol = (oledCol & 0xf0) | b;
+  else if (b >= 0x10 && b <= 0x1f) oledCol = (oledCol & 0x0f) | ((b & 0x0f) << 4);
+}
 twi.eventHandler = {
   start() { twi.completeStart(); }, stop() { twi.completeStop(); },
-  connectToSlave(addr) { twi.completeConnect(addr === 0x3c); },
-  writeByte() { oledBytes++; twi.completeWrite(true); }, readByte() { twi.completeRead(0xff); },
+  connectToSlave(addr) { oledPrimero = true; twi.completeConnect(addr === 0x3c); },
+  writeByte(b) {
+    oledBytes++;
+    if (oledPrimero) { oledDatos = (b & 0x40) !== 0; oledPrimero = false; }
+    else if (oledDatos) { if (oledCol < 128) oledRAM[oledPag * 128 + oledCol] = b; oledCol++; }
+    else oledComando(b);
+    twi.completeWrite(true);
+  },
+  readByte() { twi.completeRead(0xff); },
 };
+// Guarda la pantalla como imagen PBM (P1) si se define la variable OLED_DUMP=carpeta
+function guardarOLED(nombre) {
+  const dir = process.env.OLED_DUMP; if (!dir) return;
+  let s = "P1\n128 64\n";
+  for (let y = 0; y < 64; y++) {
+    const fila = [];
+    for (let x = 0; x < 128; x++) fila.push((oledRAM[(y >> 3) * 128 + x] >> (y & 7)) & 1);
+    s += fila.join(" ") + "\n";
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(`${dir}/${nombre.replace(/[^\w.-]+/g, "_")}.pbm`, s);
+}
 
 // mapeo de pines del zocalo
 const PINES = [ // [puerto, bit] de directo, RL, RH
@@ -260,6 +287,7 @@ for (const [nombre, comp, clase, esp, tol] of casos) {
   const estadoEsp = clase === "ABIERTO" || clase === "CORTO" ? "REVISAR" : "COINCIDE";
   bien = bien && f[8] === estadoEsp;
   verificar(bien, `${nombre.padEnd(24)} -> ${f[5].padEnd(7)} ${f[6].padEnd(16)} ${f[7].padEnd(15)} ${f[8].padEnd(9)} ${((ahora() - tIni) * 1000).toFixed(0)} ms`);
+  correr(0.3); guardarOLED(nombre);
   montar([]); correr(0.4);
 }
 
@@ -267,6 +295,7 @@ for (const [nombre, comp] of casosDegradado) {
   montar(comp); enviarPC("e");
   const l = esperarLinea("RESULTADO,", 40); const f = l ? l.split(",") : [];
   verificar(f[5] === "TRA" && f[8] === "REVISAR", `${nombre.padEnd(24)} -> ${f[5]} ${f[6]} ${f[8]} (${f[9]})`);
+  correr(0.3); guardarOLED(nombre);
   montar([]); correr(0.4);
 }
 
@@ -294,6 +323,7 @@ for (const [nombre, comp, resp, estado, ang] of fus) {
   enviarPC("i");
   const l = esperarLinea("RESULTADO,", 40);
   correr(0.8); // tiempo para mover el servo
+  guardarOLED(nombre);
   const f = l ? l.split(",") : [];
   verificar(f[8] === estado && Math.abs(anguloServo() - ang) <= 3,
     `${nombre.padEnd(36)} -> ${String(f[8]).padEnd(15)} ${MODO_LEDS ? "LED" : "servo"} ${anguloServo()}°  vision=${f[2]} ${f[3]}  ${f[9]}`);

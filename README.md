@@ -5,8 +5,8 @@ UNI, FIIS. Electricidad y Electrónica Industrial TE501V, 2026-2.
 
 | Nivel | Qué lleva | Consumo | Costo referencial |
 |---|---|---|---|
-| **Básico** | Arduino Uno/Nano, 3 × 1 kΩ, 3 × 470 kΩ, 3 LEDs + 330 Ω, buzzer, botón | 109 mA | ≈ S/ 40–55 |
-| + pantalla | OLED I2C (muestra valor y patas) | 129 mA | ≈ S/ 55–70 |
+| **Básico** | Arduino Uno/Nano, 3 × 1 kΩ, 3 × 470 kΩ, 3 LEDs + 330 Ω, buzzer | 109 mA | ≈ S/ 40–55 |
+| + pantalla | OLED I2C (dibuja el símbolo del componente, su nombre, valor y patas) | 129 mA | ≈ S/ 55–70 |
 | Completo | + ESP32-CAM (aspecto vs. función) | 289 mA | ≈ S/ 95–120 |
 
 | Resultado | LED | Significado |
@@ -36,8 +36,10 @@ pruebas/
 ```
 
 **Lo que ya está verificado en la PC (sin hardware):**
-- El firmware del Arduino compila (19.3 KB con LEDs, 59 % de flash; cabe en un Nano) y el `.hex` real pasó **48/48 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
+- El firmware del Arduino compila (21.2 KB con LEDs y los dibujos de la OLED, 65 % de flash; cabe en un Nano) y el `.hex` real pasó **48/48 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
 - El circuito está optimizado por análisis: el cambio de R_L a R_H se hace en √(R_L·R_H) ≈ 21.9 kΩ (el firmware lo calcula solo), lo que baja el peor error de cuantización de 4.4 % a 2.3 %. Ver [docs/img/an_error_resistencia.png](docs/img/an_error_resistencia.png) y [docs/img/an_corriente.png](docs/img/an_corriente.png).
+- El montaje usa el mínimo de cables: cada media columna de la protoboard es el nodo de un terminal (pin A, 1 kΩ y 470 kΩ entran en la misma media columna), así que cada terminal lleva 3 cables y ningún puente. El básico pasó de 28 a 20 cables (13 en la versión mínima con solo la OLED), con el mismo circuito eléctrico.
+- La OLED dibuja el símbolo de circuito de la pieza detectada (resistencia, capacitor, diodo, LED, NPN, PNP, corto, abierto). Los 9 dibujos ocupan 1.4 KB de flash y **0 bytes de RAM**: se escriben directo en la memoria de la pantalla, sin buffer. Las pantallas de [docs/img/oled_pantallas.png](docs/img/oled_pantallas.png) son las que dibuja el firmware real en el emulador.
 - El firmware de la ESP32-CAM compila con y sin modelo entrenado.
 - El motor `cnn_int8.h` compilado en C da **exactamente** los mismos números (int32) que la simulación entera de Python (50/50 imágenes, modelo de 5 clases con confianza calibrada).
 - El panel funciona de punta a punta en modo `--demo` (conexión, fotos, entrenamiento con curva en vivo, inspecciones y matrices).
@@ -58,7 +60,7 @@ pruebas/
 
 En resumen:
 1. Instale Python (marcando «Add python.exe to PATH») y el Arduino IDE con las placas *esp32* y la librería *SSD1306Ascii*.
-2. Arme el circuito en la protoboard. El zócalo de prueba son los agujeros **e24 (T1), e26 (T2) y e28 (T3)**.
+2. Arme el circuito en la protoboard. El zócalo de prueba son los agujeros **a8 (T1), a13 (T2) y a18 (T3)**. Cada terminal lleva solo 3 cables: el circuito completo básico usa 16 cables macho-macho y 4 hembra-macho (13 en la versión mínima sin LEDs).
 3. La ESP32-CAM queda en un soporte fijo mirando al zócalo y se comunica con la PC **a través del USB del Arduino**. Hay 3 modos de cableado:
 
 | Modo | Cables RESET→GND, pin 0→U0R, pin 1→U0T | Puente IO0↔GND | Para qué |
@@ -86,11 +88,11 @@ git pull
 | 1 | ESP32-CAM AI-Thinker (OV2640) | *opcional*; se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
 | 1 | Micro servo SG90 | *opcional*, en lugar de los LEDs (`INDICADOR_LEDS 0`); consume hasta 250 mA al moverse |
 | 1 | Buzzer **activo** 5 V | si el suyo es pasivo ponga `BUZZER_PASIVO 1` |
-| 1 | Pulsador | botón INSPECCIONAR |
+| 1 | Pulsador *(opcional)* | botón INSPECCIONAR; sin él, el inspector mide al detectar la pieza |
 | 3 | Resistencia **1 kΩ** | R_L del probador (una por terminal) |
 | 3 | Resistencia **470 kΩ** o **1 MΩ** | R_H del probador. Los kits suelen traer 1 MΩ: sirve, ver Paso 1. Las 6 pueden salir de tarjetas desechadas: mídalas con multímetro y escriba su valor real |
 | 1 + 1 | Resistencias 1 kΩ y 2 kΩ (o 2 × 1 kΩ en serie) | divisor 5 V → 3.3 V (Arduino TX → ESP32 RX) |
-| 1 | Protoboard + cables | los 3 terminales T1, T2, T3 son 3 columnas de la protoboard |
+| 1 | Protoboard + cables | los 3 terminales T1, T2, T3 son 3 medias columnas de la protoboard (8, 13 y 18): las resistencias entran directo, sin puentes |
 | 1 | Capacitor electrolítico 470 µF (o 100 µF) | entre 5 V y GND de la ESP32-CAM |
 | 1 | Luz blanca fija (LED o lámpara) y fondo mate | la misma luz al capturar y al usar |
 
@@ -171,7 +173,9 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
    ESP32-CAM: NO responde -> GPIO14->D2, D3->divisor->GPIO15, GND comun, ESP32 encendida
    Zocalo: vacio
    ```
-4. Escriba `e` (ensayo solo eléctrico) con una resistencia de 10 kΩ, un 1N4007, un capacitor de 100 nF y un 2N2222. El OLED debe mostrar algo como `RES 9.98 kohm`, `DIO Vf=0.62 V A:T1 K:T3`, `CAP 101.3 nF` o `TRA NPN hFE=180 B:T2 C:T1 E:T3`.
+4. Escriba `e` (ensayo solo eléctrico) con una resistencia de 10 kΩ, un 1N4007, un capacitor de 100 nF y un 2N2222. El OLED dibuja el símbolo del componente y muestra algo como `RESISTENCIA 9.98 kohm`, `DIODO Vf=0.62 V A:T1 K:T3`, `CAPACITOR 101.3 nF` o `TRANSISTOR NPN hFE=180 B:T2 C:T1 E:T3`.
+
+   ![Pantallas de la OLED](docs/img/oled_pantallas.png)
 5. Calibración opcional: si con el zócalo vacío aparece una capacidad residual, escríbala en `C_PARASITA_nF`.
 
 | Magnitud | Rango verificado | Método |
