@@ -1,18 +1,25 @@
 /*
   ============================================================================
-   ElectroVision AI - Firmware ESP32-CAM (AI-Thinker)  (v3.0)
+   ElectroVision AI - Firmware ESP32-CAM (AI-Thinker)  (v4.0)
    UNI - FIIS | Electricidad y Electronica Industrial TE501V | 2026-2
   ============================================================================
-   Funciones:
-     1. Captura imagenes 96x96 en escala de grises (OV2640).
-     2. Ejecuta la CNN cuantizada int8 (motor propio cnn_int8.h, sin librerias
-        externas) y entrega la clase (RES, CAP, DIO, TRA) y su probabilidad Pmax.
-     3. Envia al Arduino Uno por UART1 (GPIO14 TX, 9600 baud) "CLASE,PMAX,MS,CONOCIDAS\n"
-        (ej. "RES,0.93,412,RES|DIO|TRA|NADA"):
+   Funciones (dos IA en la misma camara, sin cables extra):
+     1. Captura a COLOR 160x120 (OV2640, RGB565).
+     2. IA 1 - CNN int8 (motor propio cnn_int8.h): sobre el centro del cuadro en
+        gris 96x96 reconoce QUE pieza es (RES, CAP, DIO, TRA, NADA) y su Pmax.
+     3. IA 2 - Lector de bandas (bandas.h + modelo_colores.h, k-NN de colores
+        aprendidos): lee el codigo de colores de la resistencia -> valor
+        NOMINAL y tolerancia, para compararlo con el valor REAL que mide el
+        circuito del Arduino.
+     4. Envia al Arduino Uno por UART1 (GPIO14 TX, 9600 baud)
+        "CLASE,PMAX,MS,CONOCIDAS[,NOMINAL,TOL]\n"
+        (ej. "RES,0.93,412,RES|DIO|TRA|NADA,4700,1"; NOMINAL solo si leyo las bandas):
           - MODO_CONTINUO: lo envia solo, cada 300 ms -> basta el cable GPIO14 -> D2.
           - Si ademas se conecta D3 -> divisor -> GPIO15, responde a "INS" y "PING".
-     4. Por USB (115200 baud) atiende al PC:
-          'c' -> envia una imagen cruda (para capturar_dataset.py)
+     5. Por USB (115200 baud) atiende al PC:
+          'c' -> envia la imagen 96x96 en gris que ve la CNN (dataset de la CNN)
+          'k' -> envia la imagen a color 160x120 (dataset de bandas)
+          'b' -> lee las bandas e imprime el resultado
           'p' -> clasifica e imprime todas las probabilidades
           't' -> autoprueba del modelo (compara con el resultado de Python)
           'h' -> ayuda
@@ -25,6 +32,7 @@
 */
 #include "esp_camera.h"
 #include "modelo_cnn.h"
+#include "modelo_colores.h"     // lector de bandas (por defecto: sin entrenar)
 
 // ----------------------------- CONFIGURACION --------------------------------
 const int  CUADROS_POR_INSPECCION = 3;   // promedia la prediccion de N cuadros
@@ -37,6 +45,8 @@ const int  PIN_UART_RX = 15;             // <- Arduino D3 con divisor 1k/2k (OPC
 const bool MODO_CONTINUO = true;
 const unsigned long PERIODO_CONTINUO_MS = 300;
 const int  PIN_FLASH = 4;
+const float CONF_BANDAS = 0.66f;          // 2 de 3 vecinos de acuerdo en TODAS las bandas
+const int  ANCHO_COLOR = 160, ALTO_COLOR = 120;
 
 // Pines de camara del modulo AI-Thinker
 #define PWDN_GPIO_NUM  32
@@ -61,8 +71,25 @@ bool camaraOK = false;
 
 #if MODELO_DISPONIBLE
 uint8_t *bufA = nullptr, *bufB = nullptr;           // activaciones (ping-pong)
-uint8_t imagen[MODELO_ALTO * MODELO_ANCHO];          // entrada de la CNN
 #endif
+const int LADO_GRIS = 96;
+uint8_t imagen[LADO_GRIS * LADO_GRIS];               // entrada de la CNN (gris)
+
+// Convierte el cuadro a color en la imagen gris 96x96 de la CNN: recorta el
+// cuadrado central (120x120) y lo reduce (vecino mas cercano).
+void aGris(const camera_fb_t *fb, uint8_t *dst) {
+  const int lado = fb->height, x0 = (fb->width - lado) / 2;
+  for (int y = 0; y < LADO_GRIS; y++) {
+    int sy = y * lado / LADO_GRIS;
+    for (int x = 0; x < LADO_GRIS; x++) {
+      int sx = x0 + x * lado / LADO_GRIS;
+      const uint8_t *p = fb->buf + 2 * (sy * fb->width + sx);
+      uint16_t v = (uint16_t)(p[0] << 8 | p[1]);
+      int r = ((v >> 11) & 31) * 255 / 31, g = ((v >> 5) & 63) * 255 / 63, b = (v & 31) * 255 / 31;
+      dst[y * LADO_GRIS + x] = (uint8_t)((77 * r + 150 * g + 29 * b) >> 8);
+    }
+  }
+}
 
 // ============================================================================
 //                                  CAMARA
@@ -80,8 +107,8 @@ bool inicializarCamara() {
   config.pin_sccb_sda = SIOD_GPIO_NUM; config.pin_sccb_scl = SIOC_GPIO_NUM;
   config.pin_pwdn  = PWDN_GPIO_NUM;  config.pin_reset = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
-  config.pixel_format = PIXFORMAT_GRAYSCALE;   // 1 byte por pixel, igual que la CNN
-  config.frame_size   = FRAMESIZE_96X96;
+  config.pixel_format = PIXFORMAT_RGB565;      // color: lo necesita el lector de bandas
+  config.frame_size   = FRAMESIZE_QQVGA;       // 160x120
   config.fb_count     = 2;
   config.grab_mode    = CAMERA_GRAB_LATEST;    // siempre el cuadro mas reciente
   config.fb_location  = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
@@ -90,6 +117,7 @@ bool inicializarCamara() {
   sensor_t *s = esp_camera_sensor_get();
   s->set_vflip(s, 0);
   s->set_hmirror(s, 0);
+  s->set_whitebal(s, 1);                       // balance de blancos automatico: colores mas estables
   return true;
 }
 
@@ -159,11 +187,7 @@ bool inicializarModelo() {
 // Clasifica un cuadro. Devuelve las probabilidades en 'prob'.
 bool clasificarCuadro(const camera_fb_t *fb, float *prob) {
 #if MODELO_DISPONIBLE
-  // Copia/reescala el cuadro a MODELO_ANCHO x MODELO_ALTO (vecino mas cercano)
-  for (int y = 0; y < MODELO_ALTO; y++) {
-    const uint8_t *fila = fb->buf + (size_t)(y * fb->height / MODELO_ALTO) * fb->width;
-    for (int x = 0; x < MODELO_ANCHO; x++) imagen[y * MODELO_ANCHO + x] = fila[x * fb->width / MODELO_ANCHO];
-  }
+  aGris(fb, imagen);                            // 96x96 gris = MODELO_ALTO x MODELO_ANCHO
   int32_t acc[MODELO_NUM_CLASES];
   ejecutarCNN(imagen, prob, acc);
   return true;
@@ -178,6 +202,18 @@ bool clasificarCuadro(const camera_fb_t *fb, float *prob) {
 #endif
 }
 
+// Lectura de bandas acumulada en los cuadros de una inspeccion: se acepta el
+// valor que se repite en la mayoria de cuadros (como los lectores con OpenCV,
+// que exigen varias lecturas iguales).
+struct Bandas { bool ok; float nominal, tol, conf; };
+Bandas bandasInspeccion;
+
+void leerBandasCuadro(const camera_fb_t *fb, float *nom, float *tol, float *conf, bool &ok) {
+  int col[BANDAS_MAX], nb;
+  ok = bandas_leer(fb->buf, fb->width, fb->height, &LINEA_BANDAS, MUESTRAS_COLOR, N_MUESTRAS_COLOR,
+                   nom, tol, conf, col, &nb);
+}
+
 // Inspeccion completa: N cuadros, promedio de probabilidades, clase de Pmax.
 bool inspeccionar(int &clase, float &pmax, unsigned long &ms, float *prom) {
   if (!camaraOK) return false;
@@ -186,16 +222,30 @@ bool inspeccionar(int &clase, float &pmax, unsigned long &ms, float *prom) {
   for (int k = 0; k < MODELO_NUM_CLASES; k++) prom[k] = 0;
   if (BRILLO_FLASH > 0) { flash(BRILLO_FLASH); delay(80); }
   int validos = 0;
+  float noms[CUADROS_POR_INSPECCION], tols[CUADROS_POR_INSPECCION], confs[CUADROS_POR_INSPECCION];
+  int nb = 0;
   for (int n = 0; n < CUADROS_POR_INSPECCION; n++) {
     camera_fb_t *fb = capturar();
     if (!fb) continue;
     bool ok = clasificarCuadro(fb, prob);
+    bool okB; float nom, tol, cf;
+    leerBandasCuadro(fb, &nom, &tol, &cf, okB);
+    if (okB) { noms[nb] = nom; tols[nb] = tol; confs[nb] = cf; nb++; }
     esp_camera_fb_return(fb);
     if (!ok) continue;
     for (int k = 0; k < MODELO_NUM_CLASES; k++) prom[k] += prob[k];
     validos++;
   }
   flash(0);
+  // bandas: el valor repetido en la mayoria de cuadros
+  bandasInspeccion = {false, 0, 0, 0};
+  for (int i = 0; i < nb; i++) {
+    int iguales = 0;
+    for (int j = 0; j < nb; j++) iguales += fabsf(noms[j] - noms[i]) <= 1e-3f * noms[i] && tols[j] == tols[i];
+    if (2 * iguales > CUADROS_POR_INSPECCION && confs[i] >= CONF_BANDAS) {
+      bandasInspeccion = {true, noms[i], tols[i], confs[i]}; break;
+    }
+  }
   if (validos == 0) return false;
   clase = 0;
   for (int k = 0; k < MODELO_NUM_CLASES; k++) {
@@ -218,8 +268,10 @@ void enviarResultadoArduino(bool eco) {
   if (inspeccionar(clase, pmax, ms, prom)) {
     String conocidas;
     for (int k = 0; k < MODELO_NUM_CLASES; k++) { if (k) conocidas += '|'; conocidas += MODELO_ETIQUETAS[k]; }
-    ArduinoSerial.printf("%s,%.2f,%lu,%s\n", MODELO_ETIQUETAS[clase], pmax, ms, conocidas.c_str());
-    if (eco) Serial.printf("Arduino <- %s,%.2f,%lu\n", MODELO_ETIQUETAS[clase], pmax, ms);
+    char extra[24] = "";
+    if (bandasInspeccion.ok) snprintf(extra, sizeof extra, ",%.4g,%g", bandasInspeccion.nominal, bandasInspeccion.tol);
+    ArduinoSerial.printf("%s,%.2f,%lu,%s%s\n", MODELO_ETIQUETAS[clase], pmax, ms, conocidas.c_str(), extra);
+    if (eco) Serial.printf("Arduino <- %s,%.2f,%lu%s\n", MODELO_ETIQUETAS[clase], pmax, ms, extra);
   } else {
     ArduinoSerial.print("ERR,0.00,0\n");
     if (eco) Serial.println("[ADVERTENCIA] Fallo de captura -> ERR");
@@ -243,20 +295,49 @@ void atenderArduino() {
   }
 }
 
-// Envia una imagen cruda al PC: "IMG <ancho> <alto>\n" + ancho*alto bytes
+// Envia al PC la imagen que ve la CNN: "IMG 96 96\n" + 9216 bytes (gris)
 void enviarImagenPC() {
   camera_fb_t *fb = camaraOK ? capturar() : nullptr;
   if (!fb) { Serial.println("ERR captura"); return; }
-  Serial.printf("IMG %u %u\n", fb->width, fb->height);
+  aGris(fb, imagen);
+  esp_camera_fb_return(fb);
+  Serial.printf("IMG %d %d\n", LADO_GRIS, LADO_GRIS);
+  Serial.write(imagen, sizeof imagen);
+  Serial.println();
+}
+
+// Envia la imagen a color: "IMGC 160 120\n" + 160*120*2 bytes (RGB565, byte alto primero)
+void enviarImagenColorPC() {
+  camera_fb_t *fb = camaraOK ? capturar() : nullptr;
+  if (!fb) { Serial.println("ERR captura"); return; }
+  Serial.printf("IMGC %u %u\n", fb->width, fb->height);
   Serial.write(fb->buf, fb->len);
   Serial.println();
   esp_camera_fb_return(fb);
+}
+
+void imprimirBandas() {
+  camera_fb_t *fb = camaraOK ? capturar() : nullptr;
+  if (!fb) { Serial.println("ERR captura"); return; }
+  int col[BANDAS_MAX], nb; float nom, tol, conf;
+  bool ok = bandas_leer(fb->buf, fb->width, fb->height, &LINEA_BANDAS, MUESTRAS_COLOR, N_MUESTRAS_COLOR,
+                        &nom, &tol, &conf, col, &nb);
+  esp_camera_fb_return(fb);
+  static const char *nombres[] = {"negro", "marron", "rojo", "naranja", "amarillo", "verde", "azul",
+                                  "violeta", "gris", "blanco", "oro", "plata"};
+  Serial.printf("BANDAS %d bandas:", nb);
+  for (int i = 0; ok && i < nb; i++) Serial.printf(" %s", nombres[col[i]]);
+  if (ok) Serial.printf(" -> %.4g ohm +-%g%% (conf %.2f)%s\n", nom, tol, conf,
+                        MODELO_COLORES_DISPONIBLE ? "" : " [modelo de colores SIN entrenar]");
+  else Serial.println(" -> no se pudo leer");
 }
 
 void atenderPC() {
   if (!Serial.available()) return;
   char c = Serial.read();
   if (c == 'c') enviarImagenPC();
+  else if (c == 'k') enviarImagenColorPC();
+  else if (c == 'b') imprimirBandas();
   else if (c == 'p') {
     int clase; float pmax, prom[MODELO_NUM_CLASES]; unsigned long ms;
     if (inspeccionar(clase, pmax, ms, prom)) {
@@ -271,7 +352,7 @@ void atenderPC() {
     Serial.println("Sin modelo entrenado (ejecute python/entrenar_modelo.py)");
 #endif
   } else if (c == 'h') {
-    Serial.println("Comandos: c=imagen cruda | p=clasificar | t=autoprueba CNN | h=ayuda");
+    Serial.println("Comandos: c=imagen gris (CNN) | k=imagen color | b=leer bandas | p=clasificar | t=autoprueba CNN | h=ayuda");
   }
 }
 
@@ -293,6 +374,8 @@ void setup() {
     Serial.println("[ERROR] Camara OV2640 no iniciada (revise cable FPC y fuente 5 V). Respondere ERR.");
   if (!inicializarModelo())
     Serial.println("[ERROR] La CNN no paso la autoprueba: vuelva a generar modelo_cnn.h");
+  Serial.printf("[%s] Lector de bandas: %d muestras de color%s\n", MODELO_COLORES_DISPONIBLE ? "OK" : "AVISO",
+                N_MUESTRAS_COLOR, MODELO_COLORES_DISPONIBLE ? "" : " (SIN entrenar: no se usara)");
   Serial.println("[OK] ElectroVision AI - ESP32-CAM lista (UART1 GPIO14/15). 'h' = ayuda");
 }
 

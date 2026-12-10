@@ -51,6 +51,11 @@ const float UMBRAL_NO_CONCL = 0.55;   // Pmax < 0.55: la camara no opina (se ign
 const float UMBRAL_COINCIDE = 0.80;   // Pmax >= 0.80 y misma clase: confirmado por vision
 const float HFE_MIN = 30.0;           // transistor con hFE menor: degradado -> REVISAR
 const unsigned long TIMEOUT_CAMARA_MS = 8000;
+const float PRECISION_PCT = 2.5;      // error del circuito al medir R (peor caso 2.3 %): se suma a la tolerancia
+// Un diodo con Vf alta es un LED: Si ~0.6-0.7 V, Schottky/Ge ~0.2-0.4 V,
+// LED rojo ~1.8 V, verde ~2.1 V, azul/blanco ~3 V.
+const float VF_LED = 1.5;
+const float VF_LED_MAX = 3.6;         // LED sano: 1.5 V <= Vf <= 3.6 V (rojo ~1.8 ... azul/blanco ~3.1)
 
 // Valores REALES de las resistencias del probador (medirlas con multimetro)
 const float R_BAJA = 1000.0;          // RL = 1 kOhm (1 %)
@@ -92,7 +97,16 @@ struct ResultadoElectrico {
   bool npn;
 };
 
-struct ResultadoVision { bool ok; Clase clase; float conf; unsigned int msInferencia; };
+// nominal/tol: valor del codigo de colores leido por la camara (0 = no leido)
+struct ResultadoVision { bool ok; Clase clase; float conf; unsigned int msInferencia; float nominal; float tol; };
+
+// Modos del sistema (se cambian con pulsacion larga del boton o con 'm'):
+//   COMPARACION: circuito + camara (clase y codigo de colores)  [por defecto]
+//   FISICO:      solo el circuito (no usa la camara)
+//   VISION:      solo la camara (que pieza es y su codigo de colores)
+enum ModoSistema : uint8_t { M_COMPARACION, M_FISICO, M_VISION };
+const char* const NOMBRE_MODO[] = {"COMPARACION", "FISICO", "VISION"};
+uint8_t modo = USAR_CAMARA ? M_COMPARACION : M_FISICO;
 
 // ------------------------------ OBJETOS -------------------------------------
 SoftwareSerial camSerial(PIN_CAM_RX, PIN_CAM_TX);
@@ -424,8 +438,11 @@ ResultadoVision leerCamara() {
     if (c == C_NINGUNA || !sConf) continue;          // linea ajena (ej. log de arranque)
     char *sMs = strtok(NULL, ",");
     char *sConocidas = strtok(NULL, ",");
+    char *sNom = strtok(NULL, ",");                    // codigo de colores (opcional)
+    char *sTol = strtok(NULL, ",");
     v.ok = true; v.clase = c; v.conf = atof(sConf);
     v.msInferencia = sMs ? atoi(sMs) : 0;
+    if (sNom && sTol) { v.nominal = atof(sNom); v.tol = atof(sTol); }
     if (sConocidas) {
       clasesVision = 0;
       for (char *t = strtok(sConocidas, "|"); t; t = strtok(NULL, "|")) {
@@ -466,6 +483,14 @@ Estado fusionar(const ResultadoVision &v, const ResultadoElectrico &e, const __F
   // capacitores, no puede juzgar un capacitor).
   bool visionOpina = v.ok && v.clase != C_NADA && v.conf >= UMBRAL_NO_CONCL && (clasesVision >> e.clase & 1);
   if (visionOpina && v.clase != e.clase) { motivo = F("Vision != electrico"); return REVISAR; }
+  if (e.clase == C_DIO && e.valor >= VF_LED && e.valor > VF_LED_MAX) { motivo = F("LED: Vf fuera rango"); return REVISAR; }
+  // Codigo de colores (camara) vs valor real (circuito): la pieza cumple su
+  // valor si la desviacion no supera su tolerancia + el error del circuito.
+  if (e.clase == C_RES && v.nominal > 0) {
+    float desv = fabs(e.valor - v.nominal) / v.nominal * 100;
+    if (desv > v.tol + PRECISION_PCT) { motivo = F("Fuera de tolerancia"); return REVISAR; }
+    motivo = F("Cumple su codigo"); return COINCIDE;
+  }
   if (visionOpina && v.conf >= UMBRAL_COINCIDE) motivo = F("Funcional + vision");
   else motivo = F("Funcional (electrico)");
   return COINCIDE;
@@ -557,9 +582,6 @@ void pantallaMidiendo() {
   oled.set1X(); oled.println(F("No retire la pieza"));
 }
 
-// Un diodo con Vf alta es un LED: Si ~0.6-0.7 V, Schottky/Ge ~0.2-0.4 V,
-// LED rojo ~1.8 V, verde ~2.1 V, azul/blanco ~3 V.
-const float VF_LED = 1.5;
 
 // Dibuja un icono 40x32 escribiendo sus bytes directo en la RAM de la OLED,
 // pagina por pagina: no necesita un buffer de pantalla (ahorra 1 KB de RAM).
@@ -641,21 +663,26 @@ void mostrarResultado(const ResultadoVision &v, const ResultadoElectrico &e, Est
   switch (e.clase) {
     case C_RES: {
       oled.setCursor(X, 1); imprimirValor(oled, e);
-      float nom = valorComercial(e.valor);
+      // con codigo de colores leido: "Cod 4.7k -1.2%"; si no: cajon E24 "Caj 4.7k -1.2%"
+      float nom = v.nominal > 0 ? v.nominal : valorComercial(e.valor);
       float desv = (e.valor - nom) / nom * 100;
-      oled.setCursor(X, 2); oled.print(F("Caj ")); imprimirCorto(oled, nom);
+      oled.setCursor(X, 2); oled.print(v.nominal > 0 ? F("Cod ") : F("Caj ")); imprimirCorto(oled, nom);
       oled.print(' '); if (desv >= 0) oled.print('+'); oled.print(desv, 1); oled.print('%');
       break;
     }
     case C_CAP: oled.setCursor(X, 2); imprimirValor(oled, e); break;
-    case C_DIO: oled.setCursor(X, 2); oled.print(F("Vf=")); oled.print(e.valor, 2); oled.print(F(" V")); break;
+    case C_DIO:
+      // LED: color probable segun su Vf (rojo/amarillo ~1.8-2.2 V; azul/blanco/verde InGaN ~2.6-3.3 V)
+      if (e.valor >= VF_LED) { oled.setCursor(X, 1); oled.print(e.valor < 2.4 ? F("rojo/amarillo") : F("azul/bl/verde")); }
+      oled.setCursor(X, 2); oled.print(F("Vf=")); oled.print(e.valor, 2); oled.print(F(" V")); break;
     case C_TRA:
       oled.setCursor(X, 1); oled.print(e.npn ? F("NPN") : F("PNP"));
       oled.setCursor(X, 2); oled.print(F("hFE=")); oled.print(e.valor, 0); break;
     default: break;
   }
   oled.setCursor(X, 3); oled.print(F("Cam: "));
-  if (v.ok) { oled.print(NOMBRE_CLASE[v.clase]); oled.print(' '); oled.print(v.conf, 2); }
+  if (modo == M_FISICO) oled.print(F("modo fis."));
+  else if (v.ok) { oled.print(NOMBRE_CLASE[v.clase]); oled.print(' '); oled.print(v.conf, 2); }
   else oled.print(F("--"));
   oled.setCursor(0, 4);
   if (e.clase <= C_TRA || e.clase == C_CORTO) imprimirTerminales(oled, e);
@@ -672,7 +699,7 @@ void mostrarResultado(const ResultadoVision &v, const ResultadoElectrico &e, Est
 }
 
 // Linea CSV para el registro de pruebas en PC:
-// RESULTADO,n,vision,conf,ms_vision,electrico,valor,terminales,estado,motivo,ms_total
+// RESULTADO,n,vision,conf,ms_vision,electrico,valor,terminales,estado,motivo,ms_total,nominal,tol,modo
 void registrarSerial(const ResultadoVision &v, const ResultadoElectrico &e, Estado est,
                      const __FlashStringHelper *motivo, unsigned long ms) {
   Serial.print(F("RESULTADO,")); Serial.print(numPrueba); Serial.print(',');
@@ -683,7 +710,9 @@ void registrarSerial(const ResultadoVision &v, const ResultadoElectrico &e, Esta
   imprimirTerminales(Serial, e); Serial.print(',');
   Serial.print(NOMBRE_ESTADO[est]); Serial.print(',');
   Serial.print(motivo); Serial.print(',');
-  Serial.println(ms);
+  Serial.print(ms); Serial.print(',');
+  Serial.print(v.nominal, 1); Serial.print(','); Serial.print(v.tol, 2); Serial.print(',');
+  Serial.println(NOMBRE_MODO[modo]);
 }
 
 // ============================================================================
@@ -718,8 +747,75 @@ void inspeccionar(bool conVision) {
 #endif
 }
 
+// ---------------------------- MODO VISION ------------------------------------
+// Solo la camara: que pieza es (CNN) y, si es resistencia, su codigo de colores.
+// LED verde = la camara esta segura (Pmax >= 0.80), amarillo = duda, rojo = no ve.
+void inspeccionarVision() {
+  numPrueba++;
+  pantallaMidiendo();
+  unsigned long t0 = millis();
+  ResultadoVision v = {false, C_NINGUNA, 0, 0, 0, 0};
+#if USAR_CAMARA
+  v = consultarCamara();
+#endif
+  Estado est = (v.ok && v.clase != C_NADA && v.conf >= UMBRAL_COINCIDE) ? COINCIDE
+             : (v.ok && v.clase != C_NADA && v.conf >= UMBRAL_NO_CONCL) ? REVISAR : NO_CONCLUYENTE;
+  oled.clear(); oled.set1X();
+  uint8_t ico = !v.ok ? ICO_INDET : v.clase == C_RES ? ICO_RES : v.clase == C_CAP ? ICO_CAP
+              : v.clase == C_DIO ? ICO_DIO : v.clase == C_TRA ? ICO_NPN : ICO_INDET;
+  dibujarIcono(ico);
+  const uint8_t X = ICONO_ANCHO + 4;
+  oled.setCursor(X, 0); oled.print(F("CAMARA VE:"));
+  oled.setCursor(X, 1); oled.print(v.ok ? NOMBRE_CLASE[v.clase] : "---");
+  oled.setCursor(X, 2); oled.print(F("Pmax ")); oled.print(v.conf, 2);
+  if (v.nominal > 0) {
+    oled.setCursor(X, 3); oled.print(F("Cod ")); imprimirCorto(oled, v.nominal);
+    oled.print(F(" ")); oled.print(v.tol, v.tol < 1 ? 2 : 0); oled.print('%');
+  }
+  oled.setCursor(0, 5); oled.set2X(); oled.print(F("VISION")); oled.set1X();
+  oled.setCursor(0, 7);
+#if USAR_CAMARA
+  oled.print(est == COINCIDE ? F("Segura") : est == REVISAR ? F("Con dudas") : F("No ve la pieza"));
+#else
+  oled.print(F("Sin camara"));
+#endif
+  Serial.print(F("VISION,")); Serial.print(v.ok ? NOMBRE_CLASE[v.clase] : "---"); Serial.print(',');
+  Serial.print(v.conf, 2); Serial.print(','); Serial.print(v.msInferencia); Serial.print(',');
+  Serial.print(v.nominal, 1); Serial.print(','); Serial.print(v.tol, 2); Serial.print(',');
+  Serial.println(millis() - t0);
+  indicar(est);
+  pitar(1, 80, 0);
+}
+
+// Inspecciona segun el modo actual.
+void inspeccionarModo() {
+  if (modo == M_VISION) inspeccionarVision();
+  else inspeccionar(modo == M_COMPARACION && USAR_CAMARA);
+}
+
+void mostrarModo() {
+  oled.clear(); oled.set1X();
+  oled.setCursor(0, 0); oled.print(F("Modo:"));
+  oled.setCursor(0, 2); oled.set2X(); oled.print(NOMBRE_MODO[modo]); oled.set1X();
+  oled.setCursor(0, 5);
+  oled.print(modo == M_COMPARACION ? F("circuito + camara") : modo == M_FISICO ? F("solo circuito") : F("solo camara"));
+  oled.setCursor(0, 7); oled.print(F("Inserte una pieza"));
+  Serial.print(F("MODO,")); Serial.println(NOMBRE_MODO[modo]);
+}
+
+void cambiarModo() {
+#if USAR_CAMARA
+  modo = (modo + 1) % 3;
+#else
+  modo = M_FISICO;                  // sin camara solo existe el modo fisico
+#endif
+  mostrarModo();
+  pitar(modo + 1, 60, 80);          // 1, 2 o 3 pitidos = modo 1, 2 o 3
+}
+
 void ayuda() {
-  Serial.println(F("Comandos: i=inspeccion completa | e=solo electrico | v=solo vision | d=diagnostico | r=reiniciar inventario | h=ayuda"));
+  Serial.println(F("Comandos: i=inspeccionar (modo actual) | e=solo electrico | v=solo vision | m=cambiar modo | d=diagnostico | r=reiniciar inventario | h=ayuda"));
+  Serial.println(F("Boton: corto=medir | 1.5 s=cambiar modo | 4 s=inventario a cero"));
 }
 
 // ============================================================================
@@ -821,6 +917,7 @@ void setup() {
   diagnostico();                     // muestra en OLED y Serial el estado de las conexiones
   delay(2500);
   pantallaInicio();
+  oled.setCursor(0, 7); oled.print(F("Modo ")); oled.print(NOMBRE_MODO[modo]);
   ayuda();
 }
 
@@ -833,16 +930,30 @@ void loop() {
   if (digitalRead(PIN_BOTON) == LOW) {
     delay(30);
     if (digitalRead(PIN_BOTON) == LOW) {
-      unsigned long t0 = millis();
-      while (digitalRead(PIN_BOTON) == LOW) {}
-      if (millis() - t0 > 1500) {          // pulsacion larga: reinicia el inventario (util con power bank, sin PC)
+      // Un solo boton (2 cables): la pantalla avisa que hara al soltarlo.
+      //   corto = medir | 1.5 s = cambiar modo | 4 s = inventario a cero
+      unsigned long t0 = millis(), d = 0;
+      uint8_t aviso = 0;
+      while (digitalRead(PIN_BOTON) == LOW) {
+        d = millis() - t0;
+        if (d > 1500 && aviso == 0) {
+          aviso = 1; oled.clear(); oled.set1X(); oled.setCursor(0, 2); oled.print(F("Suelte: CAMBIAR MODO"));
+          oled.setCursor(0, 4); oled.print(F("(4 s: inventario a 0)")); pitar(1, 40, 0);
+        }
+        if (d > 4000 && aviso == 1) {
+          aviso = 2; oled.clear(); oled.setCursor(0, 3); oled.print(F("Suelte: INVENTARIO 0")); pitar(1, 40, 0);
+        }
+      }
+      if (d > 4000) {
         nAptas = nNoAptas = 0;
         Serial.println(F("Inventario reiniciado"));
         oled.clear(); oled.set2X(); oled.setCursor(0, 2); oled.print(F("Inventario"));
         oled.setCursor(0, 5); oled.print(F("  en cero")); oled.set1X();
         pitar(1, 300, 0);
+      } else if (d > 1500) {
+        cambiarModo();
       } else {
-        inspeccionar(USAR_CAMARA);
+        inspeccionarModo();
         armado = false;
       }
     }
@@ -851,14 +962,10 @@ void loop() {
   // 2) Comandos desde el PC (Monitor Serie o registrar_pruebas.py)
   if (Serial.available()) {
     char c = Serial.read();
-    if (c == 'i') { inspeccionar(USAR_CAMARA); armado = false; }
+    if (c == 'i') { inspeccionarModo(); armado = false; }
+    else if (c == 'm') cambiarModo();
     else if (c == 'e') { inspeccionar(false); armado = false; }
-    else if (c == 'v') {
-      ResultadoVision v = consultarCamara();
-      Serial.print(F("VISION,"));
-      Serial.print(v.ok ? NOMBRE_CLASE[v.clase] : "---"); Serial.print(',');
-      Serial.print(v.conf, 2); Serial.print(','); Serial.println(v.msInferencia);
-    }
+    else if (c == 'v') { inspeccionarVision(); armado = false; }
     else if (c == 'd') diagnostico();
     else if (c == 'r') { nAptas = nNoAptas = 0; Serial.println(F("Inventario reiniciado")); }
     else if (c == 'h') ayuda();
@@ -870,7 +977,7 @@ void loop() {
   if (millis() - ultimoSondeo > 300) {
     ultimoSondeo = millis();
     if (hayComponente()) {
-      if (armado && ++presencias >= 3) { inspeccionar(USAR_CAMARA); armado = false; presencias = 0; }
+      if (armado && ++presencias >= 3) { inspeccionarModo(); armado = false; presencias = 0; }
     } else {
       presencias = 0;
       armado = true;          // el resultado queda en pantalla hasta la proxima pieza

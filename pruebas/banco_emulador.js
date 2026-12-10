@@ -333,6 +333,51 @@ for (const [nombre, comp, resp, estado, ang] of fus) {
   montar([]); correr(0.4);
 }
 
+console.log("\n--- Codigo de colores (camara) vs valor medido (circuito) ---");
+// La camara agrega ",NOMINAL,TOL" cuando lee las bandas. Cumple si la desviacion
+// no supera la tolerancia + 2.5 % (error del circuito).
+const cod = [
+  ["R 22k, bandas 22k 5%", [Res(0, 2, 22000)], "RES,0.93,410,RES|DIO|TRA|NADA,22000,5\n", "COINCIDE", "Cumple su codigo"],
+  ["R 26.1k, bandas 22k 5% (se desvio)", [Res(0, 2, 26100)], "RES,0.93,410,RES|DIO|TRA|NADA,22000,5\n", "REVISAR", "Fuera de tolerancia"],
+  ["R 10k, bandas 10k 1% (azul)", [Res(0, 2, 10000)], "RES,0.91,410,RES|DIO|TRA|NADA,10000,1\n", "COINCIDE", "Cumple su codigo"],
+  ["R 10.6k, bandas 10k 1% (azul)", [Res(0, 2, 10600)], "RES,0.91,410,RES|DIO|TRA|NADA,10000,1\n", "REVISAR", "Fuera de tolerancia"],
+  ["R 4.7k, bandas 4.7k sin camara segura", [Res(0, 2, 4700)], "RES,0.40,410,RES|DIO|TRA|NADA,4700,5\n", "COINCIDE", "Cumple su codigo"],
+  ["Diodo, la camara lee bandas por error", [D4148(0, 2)], "DIO,0.90,410,RES|DIO|TRA|NADA,4700,5\n", "COINCIDE", "Funcional + vision"],
+];
+for (const [nombre, comp, resp, estado, motivo] of cod) {
+  montar(comp); respuestaCam = resp;
+  enviarPC("i");
+  const l = esperarLinea("RESULTADO,", 40);
+  correr(0.8);
+  guardarOLED(nombre);
+  const f = l ? l.split(",") : [];
+  verificar(f[8] === estado && f[9] === motivo,
+    `${nombre.padEnd(36)} -> ${String(f[8]).padEnd(9)} ${f[9]} | medido ${f[6]} nominal ${f[11]} tol ${f[12]}`);
+  montar([]); correr(0.4);
+}
+
+console.log("\n--- Modos (comando 'm' = pulsacion larga del boton) ---");
+montar([Res(0, 2, 1e4)]); respuestaCam = "DIO,0.91,410\n";
+rxPC = ""; enviarPC("m");
+const m1 = esperarLinea("MODO,", 5);
+enviarPC("i");
+const lf = esperarLinea("RESULTADO,", 40); correr(0.8); guardarOLED("Modo FISICO, R 10k, camara ve DIO");
+const ff = lf ? lf.split(",") : [];
+verificar(/FISICO/.test(m1 || "") && ff[8] === "COINCIDE" && ff[2] === "---" && /FISICO/.test(ff[13] || ""),
+  `Modo FISICO ignora la camara: ${m1} -> ${ff[8]} vision=${ff[2]} modo=${ff[13]}`);
+respuestaCam = "RES,0.93,410,RES|DIO|TRA|NADA,10000,1\n";
+enviarPC("m");
+const m2 = esperarLinea("MODO,", 5);
+enviarPC("i");
+const lv = esperarLinea("VISION,", 40); correr(0.5); guardarOLED("Modo VISION, R 10k bandas 10k 1%");
+const fv = lv ? lv.split(",") : [];
+verificar(/VISION/.test(m2 || "") && fv[1] === "RES" && Math.abs(parseFloat(fv[4]) - 10000) < 1 && anguloServo() <= 3,
+  `Modo VISION: ${m2} -> ${lv && lv.trim()} indicador ${anguloServo()}° (0 = verde)`);
+enviarPC("m");
+const m3 = esperarLinea("MODO,", 5);
+verificar(/COMPARACION/.test(m3 || ""), `Vuelve a COMPARACION: ${m3}`);
+montar([]); correr(0.4);
+
 console.log("\n--- Deteccion automatica al insertar una pieza ---");
 respuestaCam = "RES,0.92,400\n"; rxPC = "";
 montar([]); correr(2);

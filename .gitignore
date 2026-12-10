@@ -1,6 +1,8 @@
 # Datos personales y resultados locales (no se suben)
 dataset/
 dataset_demo/
+dataset_bandas/
+dataset_bandas_demo/
 resultados_entrenamiento/
 resultados_demo/
 pruebas_*.csv

@@ -177,7 +177,42 @@ function ultimo(f) {
   $("#u-term").textContent = f.terminales;
   $("#u-tiempo").textContent = `${f.ms_total} ms (visión ${f.ms_vision} ms)`;
   $("#u-barra").style.width = `${Math.min(100, parseFloat(f.conf) * 100)}%`;
+  const nom = parseFloat(f.nominal || 0);
+  $("#u-bandas").textContent = nom > 0 ? `${fmtOhm(nom)} ±${+parseFloat(f.tol)} % (leído por la cámara)` : "—";
+  if (f.modo) ponerModo(f.modo);
 }
+// Modo VISION: solo la camara (el Arduino envia "VISION,...")
+function ultimoVision(v) {
+  $("#ultimo-vacio").hidden = true; $("#ultimo-contenido").hidden = false;
+  const conf = parseFloat(v.conf), segura = v.clase !== "---" && v.clase !== "NADA" && conf >= 0.8;
+  const e = $("#u-estado");
+  e.className = "estado VISION";
+  e.querySelector(".icono").textContent = "◉";
+  e.querySelector(".texto").textContent = `CÁMARA VE ${v.clase}`;
+  $("#u-motivo").textContent = segura ? "Modo visión: la cámara está segura" : "Modo visión: la cámara tiene dudas";
+  $("#u-vision").textContent = v.clase; $("#u-conf").textContent = `Pmax ${v.conf}`;
+  $("#u-elec").textContent = "—"; $("#u-valor").textContent = "(modo visión: no se mide)";
+  $("#u-term").textContent = "—"; $("#u-tiempo").textContent = `visión ${v.ms} ms`;
+  $("#u-barra").style.width = `${Math.min(100, conf * 100)}%`;
+  const nom = parseFloat(v.nominal || 0);
+  $("#u-bandas").textContent = nom > 0 ? `${fmtOhm(nom)} ±${+parseFloat(v.tol)} %` : "no leídas";
+  if (nom > 0) { aplicarValor(nom, parseFloat(v.tol)); mostrarFuente("camara"); }
+  if (vozOn.checked) hablar(`La cámara ve ${NOMBRE_HABLADO[v.clase] || "nada"}` +
+    (nom > 0 ? `, con bandas de ${ohmiosHablados(nom)}, más o menos ${numeroHablado(parseFloat(v.tol))} por ciento.` : ".") +
+    (segura ? "" : " No está segura."));
+}
+const NOMBRE_HABLADO = { RES: "una resistencia", CAP: "un capacitor", DIO: "un diodo o LED", TRA: "un transistor" };
+
+// ----------------------------------------------------------------- modos
+function ponerModo(m) {
+  if (!m) return;
+  $("#chip-modo").textContent = `Modo ${{ COMPARACION: "Comparación", FISICO: "Físico", VISION: "Visión" }[m] || m}`;
+  document.querySelectorAll(".modo-b").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.modo === m)));
+}
+document.querySelectorAll(".modo-b").forEach((b) => b.addEventListener("click", () => conBoton(b, async () => {
+  await api("/api/modo", { modo: b.dataset.modo });
+  aviso(`Cambiando a modo ${b.querySelector("b").textContent}…`);
+})));
 function resumen(r) {
   $("#m-n").textContent = r.n;
   $("#m-dec").textContent = pct(r.exactitud_decision);
@@ -189,8 +224,9 @@ function resumen(r) {
 }
 function historialTabla(filas) {
   $("#tabla-hist tbody").replaceChildren(...filas.slice().reverse().map((f) => el("tr", {},
-    el("td", { text: f.n }), el("td", { text: f.clase_real || "—" }), el("td", { text: f.esperado || "—" }),
+    el("td", { text: f.n }), el("td", { text: (f.modo || "—").slice(0, 4) }), el("td", { text: f.clase_real || "—" }), el("td", { text: f.esperado || "—" }),
     el("td", { text: f.vision }), el("td", { text: f.conf }), el("td", { text: f.electrico }), el("td", { text: f.valor }),
+    el("td", { text: parseFloat(f.nominal || 0) > 0 ? `${fmtOhm(parseFloat(f.nominal))} ±${+parseFloat(f.tol)}%` : "—" }),
     el("td", {}, el("span", { class: "pill " + claseEstado(f.estado), text: `${ICONO[f.estado] || ""} ${f.estado}` })),
     el("td", { text: f.ms_total }))));
 }
@@ -248,14 +284,22 @@ function frasePieza(f) {
     default: return "No pude identificar la pieza.";
   }
 }
-function fraseResultado(f) {
+function fraseResultado(f, fraseBandas, fraseLed) {
   let s = frasePieza(f) + " ";
+  if (fraseLed) s += fraseLed + " ";
+  if (fraseBandas && f.electrico === "RES" && f.estado === "COINCIDE") {
+    // con bandas: el veredicto es la tolerancia (el cajon sobra)
+    return `Resistencia de ${ohmiosHablados(parseFloat(f.valor) * ({ Mohm: 1e6, kohm: 1e3 }[(f.valor.match(/Mohm|kohm/) || [])[0]] || 1))}. ` +
+      fraseBandas + (/Fuera/.test(fraseBandas) ? " Funciona, pero no la use donde importe el valor exacto." : " Pieza apta para reutilizar.");
+  }
+  if (fraseBandas) s += fraseBandas + " ";
   if (f.estado === "COINCIDE") {
     s += "Pieza apta para reutilizar.";
     if (/vision/i.test(f.motivo)) s += " La cámara lo confirma.";
   } else if (f.estado === "REVISAR") {
     s += "Pieza no apta.";
     if (/hFE/.test(f.motivo)) s += " Ganancia baja: transistor degradado.";
+    else if (/tolerancia/.test(f.motivo)) s += " Su valor real se salió de su tolerancia.";
     else if (/Vision/.test(f.motivo)) s += " La cámara ve otro tipo de pieza.";
   } else s += "Resultado no concluyente. Vuelva a insertarla.";
   return s;
@@ -283,6 +327,171 @@ $("#b-voz-prueba").addEventListener("click", () => {
     aviso("No hay voz en español instalada: Windows usará otra. Agréguela en Configuración → Hora e idioma → Voz.", true);
 });
 if ("speechSynthesis" in window) speechSynthesis.getVoices();   // carga la lista de voces
+
+// ----------------------------------------------------------------- codigo de colores
+// Valor teorico (bandas) vs. valor real (medido por el circuito del Arduino).
+const COL = [
+  { n: "negro", c: "#151515" }, { n: "marrón", c: "#7b3f12" }, { n: "rojo", c: "#d32020" },
+  { n: "naranja", c: "#f07c12" }, { n: "amarillo", c: "#f5d10f" }, { n: "verde", c: "#1f9a3a" },
+  { n: "azul", c: "#1f5fd1" }, { n: "violeta", c: "#7d3cc4" }, { n: "gris", c: "#8a8a8a" }, { n: "blanco", c: "#f4f4f4" }];
+const ORO = { n: "oro", c: "#c9a227" }, PLATA = { n: "plata", c: "#c0c0c0" };
+const MULT = [{ ...PLATA, f: 0.01 }, { ...ORO, f: 0.1 }, ...COL.map((k, i) => ({ ...k, f: 10 ** i }))];
+const TOL = [{ ...COL[1], t: 1 }, { ...COL[2], t: 2 }, { ...ORO, t: 5 }, { ...PLATA, t: 10 },
+  { ...COL[5], t: 0.5 }, { ...COL[6], t: 0.25 }, { n: "sin banda", c: "#e8d3a8", t: 20 }];
+const PRECISION_CIRCUITO = 2.5;   // % error del circuito (peor caso 2.3 %); igual que PRECISION_PCT del firmware
+const bd = { d: [1, 0, 0], m: 4, t: 0 };   // 10 kOhm +-1 % (marron negro negro rojo marron): resistencia azul tipica
+const bdOn = $("#bd-on"), bd5 = $("#bd-5");
+function mostrarFuente(f) {
+  $("#bd-fuente").textContent = f === "camara" ? "Bandas leídas por la cámara (IA 2)." :
+    bdOn.checked ? "Bandas elegidas a mano." : "Esperando una lectura de la cámara (o elija las bandas a mano).";
+}
+$("#bd-azul").addEventListener("change", (ev) => $("#bd-cuerpo").setAttribute("fill", ev.target.checked ? "#4f7fc8" : "#e8d3a8"));
+
+function fmtOhm(r) {
+  const [v, u] = r >= 1e6 ? [r / 1e6, " MΩ"] : r >= 1e3 ? [r / 1e3, " kΩ"] : [r, " Ω"];
+  return `${+v.toPrecision(3)}${u}`;
+}
+function nominal() {
+  const dig = bd5.checked ? bd.d[0] * 100 + bd.d[1] * 10 + bd.d[2] : bd.d[0] * 10 + bd.d[1];
+  return { r: +(dig * MULT[bd.m].f).toPrecision(4), tol: TOL[bd.t].t };
+}
+function bandasActuales() {
+  const n = bd5.checked ? 3 : 2;
+  return [...bd.d.slice(0, n).map((i) => COL[i]), MULT[bd.m], TOL[bd.t]];
+}
+function dibujarBandas() {
+  const bs = bandasActuales();
+  const xs = bs.length === 5 ? [80, 108, 136, 164, 210] : [84, 116, 148, 206];
+  $("#bd-rayas").replaceChildren(...bs.map((b, i) => {
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    Object.entries({ x: xs[i], y: 12, width: 14, height: 46, fill: b.c }).forEach(([k, v]) => r.setAttribute(k, v));
+    if (b.n === "sin banda") r.setAttribute("opacity", 0);
+    return r;
+  }));
+  const { r, tol } = nominal();
+  $("#bd-nominal").textContent = `${fmtOhm(r)} ±${tol} %`;
+  $("#bd-rango").textContent = `Debe medir entre ${fmtOhm(r * (1 - tol / 100))} y ${fmtOhm(r * (1 + tol / 100))} · ` +
+    bs.map((b) => b.n).join(" · ");
+  if (bdOn.checked && false) {
+    const nota = $("#et-nota");
+    if (!nota.value || nota.value.startsWith("bandas ")) { nota.value = `bandas ${fmtOhm(r)} ±${tol}%`; guardarEtiqueta(); }
+  }
+}
+function filaColores(titulo, lista, sel, alElegir) {
+  const cont = el("div", { class: "bd-colores" });
+  lista.forEach((k, i) => {
+    const b = el("button", { type: "button", title: k.n, "aria-label": `${titulo}: ${k.n}`, "aria-pressed": String(i === sel) });
+    b.style.background = k.c;
+    if (["negro", "azul", "violeta", "marrón", "rojo", "verde"].includes(k.n)) b.style.color = "#fff";
+    b.textContent = k.t !== undefined ? `${k.t}%` : k.f !== undefined ? (k.f >= 1e6 ? `${k.f / 1e6}M` : k.f >= 1e3 ? `${k.f / 1e3}k` : `×${k.f}`) : String(i);
+    b.addEventListener("click", () => { alElegir(i); construirFilas(); });
+    cont.append(b);
+  });
+  return el("div", { class: "bd-fila" }, el("span", { text: titulo }), cont);
+}
+function construirFilas() {
+  const filas = [];
+  const n = bd5.checked ? 3 : 2;
+  for (let k = 0; k < n; k++)
+    filas.push(filaColores(`${k + 1}ª banda`, COL, bd.d[k], (i) => (bd.d[k] = i)));
+  filas.push(filaColores("Multiplicador", MULT, bd.m, (i) => (bd.m = i)));
+  filas.push(filaColores("Tolerancia", TOL, bd.t, (i) => (bd.t = i)));
+  $("#bd-filas").replaceChildren(...filas);
+  dibujarBandas();
+}
+// "4.7k", "4k7", "220", "1M", "22 k" -> bandas
+function valorEscrito(txt) {
+  const m = txt.trim().toLowerCase().replace(",", ".").replace(/\s|Ω|ohm(ios)?/g, "")
+    .match(/^(\d+(?:\.\d+)?)([rkm]?)(\d*)$/);
+  if (!m) return null;
+  const f = { "": 1, r: 1, k: 1e3, m: 1e6 }[m[2]];
+  return parseFloat(m[3] ? `${m[1]}.${m[3]}` : m[1]) * f;
+}
+// Pone las bandas que corresponden a un valor (y tolerancia). Devuelve false si no se puede.
+function aplicarValor(r, tol) {
+  if (tol !== undefined) {
+    bd5.checked = tol < 5;                       // 1 %, 2 %... = 5 bandas (azul); 5 % / 10 % = 4 bandas
+    $("#bd-azul").checked = tol < 5;
+    $("#bd-cuerpo").setAttribute("fill", tol < 5 ? "#4f7fc8" : "#e8d3a8");
+    const it = TOL.findIndex((k) => Math.abs(k.t - tol) < 1e-6);
+    if (it >= 0) bd.t = it;
+  }
+  const n = bd5.checked ? 3 : 2;
+  let e = Math.floor(Math.log10(r)) - (n - 1);
+  let dig = Math.round(r / 10 ** e);
+  if (dig >= 10 ** n) { dig /= 10; e += 1; }
+  const im = MULT.findIndex((k) => Math.abs(Math.log10(k.f) - e) < 1e-6);
+  if (im < 0) return false;
+  bd.m = im;
+  String(dig).padStart(n, "0").split("").forEach((c, i) => (bd.d[i] = +c));
+  construirFilas();
+  return true;
+}
+$("#bd-texto").addEventListener("change", (ev) => {
+  const r = valorEscrito(ev.target.value);
+  if (!r || r < 0.1) { aviso("Valor no válido: escriba por ejemplo 4.7k, 220 o 1M", true); return; }
+  if (!aplicarValor(r)) { aviso("Ese valor no se puede escribir con bandas", true); return; }
+  bdOn.checked = true; mostrarFuente("manual");
+});
+bd5.addEventListener("change", () => { if (bd5.checked) bd.d[2] = 0; construirFilas(); });
+bdOn.addEventListener("change", () => { dibujarBandas(); mostrarFuente("manual"); if (!bdOn.checked) $("#bd-veredicto").hidden = true; });
+
+// Compara el valor medido con el de las bandas: las que leyo la camara (IA 2)
+// o, si no las leyo, las elegidas a mano. Devuelve la frase para la voz (o null).
+function compararBandas(f) {
+  const caja = $("#bd-veredicto");
+  const nomCam = parseFloat(f.nominal || 0);
+  if (nomCam > 0) { aplicarValor(nomCam, parseFloat(f.tol)); mostrarFuente("camara"); }
+  else if (!bdOn.checked) { caja.hidden = true; mostrarFuente(); return null; }
+  else mostrarFuente("manual");
+  const { r: nom, tol } = nomCam > 0 ? { r: nomCam, tol: parseFloat(f.tol) } : nominal();
+  caja.hidden = false;
+  if (f.electrico !== "RES") {
+    caja.className = "bd-veredicto otro";
+    caja.textContent = `Las bandas dicen resistencia de ${fmtOhm(nom)}, pero el circuito detecta ${f.electrico}: no se puede comparar.`;
+    return "Según las bandas era una resistencia, pero el circuito detecta otra cosa.";
+  }
+  const num = parseFloat((f.valor.match(/-?[\d.]+/) || [])[0]);
+  const unidad = (f.valor.match(/Mohm|kohm|ohm/) || ["ohm"])[0];
+  const med = num * { Mohm: 1e6, kohm: 1e3, ohm: 1 }[unidad];
+  const dev = ((med - nom) / nom) * 100;
+  const dentro = Math.abs(dev) <= tol + PRECISION_CIRCUITO;   // mismo criterio que el firmware
+  const signo = dev >= 0 ? "+" : "−";
+  caja.className = "bd-veredicto " + (dentro ? "bien" : "mal");
+  caja.replaceChildren(el("b", { text: dentro ? "CUMPLE SU VALOR · " : "FUERA DE TOLERANCIA · " }),
+    `Bandas ${fmtOhm(nom)} ±${tol} %  →  medido ${fmtOhm(med)} (${signo}${Math.abs(dev).toFixed(1)} %). ` +
+    `Límite: ±${+(tol + PRECISION_CIRCUITO).toFixed(2)} % (tolerancia + ${PRECISION_CIRCUITO} % de error del circuito).`);
+  const devHablada = `${dev >= 0 ? "más" : "menos"} ${String(+Math.abs(dev).toFixed(1)).replace(".", " coma ")} por ciento`;
+  return `Según sus bandas debería medir ${ohmiosHablados(nom)}, más o menos ${numeroHablado(tol)} por ciento. ` +
+    `Desviación de ${devHablada}. ` + (dentro ? "Dentro de tolerancia." : "Fuera de tolerancia: su valor se desvió.");
+}
+construirFilas();
+mostrarFuente();
+
+// ----------------------------------------------------------------- LED: voltaje esperado
+// Rangos tipicos de Vf con la corriente de prueba (~3 mA): el LED funciona y
+// ademas su caida corresponde a su color.
+const LED_VF = { rojo: [1.6, 2.2], amarillo: [1.8, 2.3], verde: [1.8, 2.4], "verde-b": [2.5, 3.4], azul: [2.5, 3.4] };
+$("#led-color").value = localStorage.getItem("ledColor") || "";
+$("#led-color").addEventListener("change", (ev) => localStorage.setItem("ledColor", ev.target.value));
+function compararLed(f) {
+  const caja = $("#led-veredicto"), color = $("#led-color").value;
+  if (!color || f.electrico !== "DIO") { caja.hidden = true; return null; }
+  const vf = parseFloat((f.valor.match(/Vf=([\d.]+)/) || [])[1]);
+  const [a, b] = LED_VF[color];
+  const nombre = $("#led-color").selectedOptions[0].textContent.split(" (")[0];
+  caja.hidden = false;
+  if (vf < 1.5) {
+    caja.className = "bd-veredicto mal";
+    caja.replaceChildren(el("b", { text: "NO ES UN LED · " }), `Vf = ${vf.toFixed(2)} V: es un diodo común (o un LED dañado).`);
+    return "Su caída es de diodo común, no de LED.";
+  }
+  const ok = vf >= a && vf <= b;
+  caja.className = "bd-veredicto " + (ok ? "bien" : "otro");
+  caja.replaceChildren(el("b", { text: ok ? "FUNCIONA Y CORRESPONDE · " : "FUNCIONA, PERO NO CORRESPONDE · " }),
+    `LED ${nombre}: Vf medida ${vf.toFixed(2)} V, esperada ${a}–${b} V.`);
+  return ok ? `Su voltaje corresponde a un LED ${nombre}.` : `Su voltaje no corresponde a un LED ${nombre}: revise el color.`;
+}
 
 // ----------------------------------------------------------------- dataset
 function dataset(info) {
@@ -325,6 +534,92 @@ $("#b-rafaga").addEventListener("click", async (ev) => {
   rafagaActiva = false; ev.target.disabled = false; $("#b-parar-rafaga").hidden = true;
 });
 $("#b-parar-rafaga").addEventListener("click", () => (rafagaActiva = false));
+
+// ----------------------------------------------------------------- dataset de bandas (IA 2)
+const lienzo = $("#bc-lienzo"), ctx = lienzo.getContext("2d");
+const ESC = 4;                                     // 160x120 -> 640x480
+let fotoColor = null, linea = null, clicLinea = null;
+function bandasInfo(info) {
+  if (!info) return;
+  linea = info.linea;
+  $("#bc-n").textContent = info.n;
+  $("#bc-linea-txt").textContent = linea ? `Línea de lectura: (${linea.x0}, ${linea.y0}) → (${linea.x1}, ${linea.y1}), ancho ${linea.ancho} px.`
+    : "Línea de lectura: sin marcar. Haga dos clics sobre la foto: primera banda y banda de tolerancia.";
+  if (linea) $("#bc-ancho").value = linea.ancho;
+  const g = $("#bc-galeria");
+  if (!info.ultimas.length) g.replaceChildren(el("p", { class: "vacio", text: "Todavía no hay fotos de bandas." }));
+  else g.replaceChildren(...info.ultimas.map((nombre) => {
+    const e = info.etiquetas[nombre] || {};
+    const b = el("button", { title: `Descartar ${nombre}`, "aria-label": `Descartar ${nombre}` },
+      el("img", { src: `/api/foto-color?nombre=${encodeURIComponent(nombre)}`, alt: nombre }),
+      el("span", { class: "et-foto", text: e.valor ? `${fmtOhm(e.valor)} ±${e.tol}%` : nombre }));
+    b.addEventListener("click", async () => {
+      try { const d = await api("/api/descartar-banda", { nombre }); bandasInfo(d.bandas); aviso(`${nombre} descartada`); }
+      catch (err) { aviso(err.message, true); }
+    });
+    return b;
+  }));
+  if (!fotoColor && info.ultimas.length) cargarFotoColor(info.ultimas[0]);
+  const m = info.metricas;
+  $("#kc-fotos").textContent = m ? `${m.fotos_utiles}/${m.fotos}` : "—";
+  $("#kc-cob").textContent = m ? pct(m.cobertura, 0) : "—";
+  $("#kc-acc").textContent = m ? pct(m.exactitud_valor, 0) : "—";
+  $("#kc-m").textContent = m ? m.muestras + (m.sinteticas ? " (sintético)" : "") : "—";
+  pintarLienzo();
+}
+function cargarFotoColor(nombre) {
+  const img = new Image();
+  img.onload = () => { fotoColor = img; pintarLienzo(); };
+  img.src = `/api/foto-color?nombre=${encodeURIComponent(nombre)}&t=${Date.now()}`;
+}
+function pintarLienzo() {
+  $("#bc-lienzo-vacio").hidden = !!fotoColor;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+  if (fotoColor) ctx.drawImage(fotoColor, 0, 0, lienzo.width, lienzo.height);
+  const L = clicLinea ? { x0: clicLinea.x, y0: clicLinea.y, x1: clicLinea.x, y1: clicLinea.y, ancho: 2 } : linea;
+  if (!L) return;
+  ctx.strokeStyle = "#35d06a"; ctx.lineWidth = Math.max(2, (2 * L.ancho + 1) * ESC); ctx.globalAlpha = .35;
+  ctx.beginPath(); ctx.moveTo((L.x0 + .5) * ESC, (L.y0 + .5) * ESC); ctx.lineTo((L.x1 + .5) * ESC, (L.y1 + .5) * ESC); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#35d06a"; ctx.font = "bold 22px Bahnschrift, sans-serif";
+  ctx.fillText("1ª", (L.x0 + .5) * ESC - 10, (L.y0 + .5) * ESC - 18);
+  if (!clicLinea) ctx.fillText("tol.", (L.x1 + .5) * ESC - 14, (L.y1 + .5) * ESC - 18);
+}
+lienzo.addEventListener("click", async (ev) => {
+  if (!fotoColor) return;
+  const b = lienzo.getBoundingClientRect();
+  const x = Math.max(0, Math.min(159, Math.floor((ev.clientX - b.left) / b.width * 160)));
+  const y = Math.max(0, Math.min(119, Math.floor((ev.clientY - b.top) / b.height * 120)));
+  if (linea && !clicLinea) return;                 // ya hay linea: use "Volver a marcar"
+  if (!clicLinea) { clicLinea = { x, y }; pintarLienzo(); aviso("Ahora haga clic en la banda de tolerancia"); return; }
+  try {
+    const d = await api("/api/linea", { x0: clicLinea.x, y0: clicLinea.y, x1: x, y1: y, ancho: +$("#bc-ancho").value || 2 });
+    clicLinea = null; bandasInfo(d.bandas); aviso("Línea guardada");
+  } catch (err) { aviso(err.message, true); clicLinea = null; pintarLienzo(); }
+});
+$("#b-linea-borrar").addEventListener("click", () => { linea = null; clicLinea = null; pintarLienzo();
+  aviso("Haga clic en la primera banda y luego en la de tolerancia"); });
+$("#bc-ancho").addEventListener("change", async (ev) => {
+  if (!linea) return;
+  try { const d = await api("/api/linea", { ...linea, ancho: +ev.target.value || 2 }); bandasInfo(d.bandas); }
+  catch (err) { aviso(err.message, true); }
+});
+$("#bc-bandas").addEventListener("change", (ev) => ($("#bc-tol").value = ev.target.value === "5" ? "1" : "5"));
+$("#b-foto-color").addEventListener("click", (ev) => conBoton(ev.target, async () => {
+  const r = valorEscrito($("#bc-valor").value);
+  if (!r) throw new Error("Escriba el valor de la resistencia, por ejemplo 4.7k");
+  const d = await api("/api/foto-color", { valor: r, tol: +$("#bc-tol").value, bandas: +$("#bc-bandas").value });
+  fotoColor = null; bandasInfo(d.bandas); cargarFotoColor(d.nombre);
+  aviso(`Foto ${d.nombre} guardada (${fmtOhm(r)}). Cambie de resistencia.`);
+  $("#bc-valor").select();
+}));
+$("#b-entrenar-colores").addEventListener("click", (ev) => conBoton(ev.target, async () => {
+  $("#bc-log").textContent = "Entrenando…";
+  const d = await api("/api/entrenar-colores", {});
+  $("#bc-log").textContent = d.log; bandasInfo(d.info);
+  aviso(d.ok ? "Lector de bandas entrenado: cargue el programa en la ESP32-CAM" : "El entrenamiento del lector de bandas falló (vea el registro)", !d.ok);
+}));
 
 // ----------------------------------------------------------------- entrenamiento
 function metricas(m) {
@@ -413,7 +708,11 @@ function conectarEventos() {
     else if (d.tipo === "linea") consolaLinea(`[${d.origen}] ${d.texto}`);
     else if (d.tipo === "inspeccion") {
       estado.inspecciones.push(d.fila); ultimo(d.fila); resumen(d.resumen); historialTabla(estado.inspecciones.slice(-50));
-      if (vozOn.checked) hablar(fraseResultado(d.fila));
+      const fraseBandas = compararBandas(d.fila), fraseLed = compararLed(d.fila);
+      if (vozOn.checked) hablar(fraseResultado(d.fila, fraseBandas, fraseLed));
+    } else if (d.tipo === "modo") { ponerModo(d.modo); aviso(`Modo ${d.modo}`);
+    } else if (d.tipo === "vision") { ultimoVision(d);
+    } else if (d.tipo === "bandas") { estado.bandas = d.info; bandasInfo(d.info);
     } else if (d.tipo === "entreno") {
       if (d.fase === "inicio") { entrenando(true); totalEpocas = d.epocas; }
       if (d.fase === "log") logLinea(d.texto);
@@ -445,12 +744,18 @@ async function iniciar() {
   const et = estado.etiqueta;
   $("#et-clase").value = et.clase_real; $("#et-esperado").value = et.esperado; $("#et-nota").value = et.nota;
   resumen(estado.resumen); historialTabla(estado.inspecciones);
-  if (estado.inspecciones.length) ultimo(estado.inspecciones[estado.inspecciones.length - 1]);
+  if (estado.inspecciones.length) {
+    const u = estado.inspecciones[estado.inspecciones.length - 1];
+    ultimo(u); compararBandas(u); compararLed(u);
+  }
   dataset(estado.dataset);
   historial = estado.historial || [];
   metricas(estado.metricas);
   curva(historial);
   entrenando(estado.entrenando);
+  ponerModo(estado.modo || "COMPARACION");
+  $("#bc-salida").textContent = estado.salida_colores;
+  bandasInfo(estado.bandas);
   cargarPuertos();
   const q = new URLSearchParams(location.search);
   if (q.get("pestana")) document.querySelector(`.pestanas button[data-p="${CSS.escape(q.get("pestana"))}"]`)?.click();

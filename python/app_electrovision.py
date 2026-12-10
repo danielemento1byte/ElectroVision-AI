@@ -45,8 +45,10 @@ CLASES = ["RES", "CAP", "DIO", "TRA"]
 CLASES_DATASET = CLASES + ["NADA"]
 ESTADOS = ["COINCIDE", "REVISAR", "NO CONCLUYENTE"]
 CAMPOS_ARDUINO = ["n", "vision", "conf", "ms_vision", "electrico", "valor", "terminales",
-                  "estado", "motivo", "ms_total"]
-COMANDOS_ARDUINO = set("iedvh")          # los que entiende el firmware del Uno
+                  "estado", "motivo", "ms_total", "nominal", "tol", "modo"]
+COMANDOS_ARDUINO = set("iedvhmr")        # los que entiende el firmware del Uno
+MODOS = ["COMPARACION", "FISICO", "VISION"]   # mismo orden que el firmware (boton / 'm')
+TOLERANCIAS = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0]
 TIPOS_WEB = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
              ".js": "text/javascript; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml"}
 
@@ -103,6 +105,8 @@ class SerieSimulada:
         self.rol, self.buf, self.lock = rol, bytearray(), threading.Lock()
         self.n, self.rng = 0, random.Random(7)
         self.clase_foto = "RES"
+        self.modo = 0
+        self.color = (4700, 1.0, 5)       # resistencia que "ve" la camara simulada (valor, tol, bandas)
         self._poner(b"[DEMO] dispositivo simulado listo\n")
 
     def _poner(self, datos):
@@ -114,6 +118,9 @@ class SerieSimulada:
         if self.rol == "arduino":
             if c == "i":
                 threading.Timer(1.2, self._inspeccion).start()
+            elif c == "m":
+                self.modo = (self.modo + 1) % 3
+                self._poner(f"MODO,{MODOS[self.modo]}\n".encode())
             elif c == "d":
                 self._poner(b"OLED: OK en 0x3C\nCamara: PONG en 180 ms\nZocalo: vacio\n")
             elif c:
@@ -122,6 +129,13 @@ class SerieSimulada:
             if c == "c":
                 img = imagen_demo(self.clase_foto, self.rng)
                 self._poner(b"IMG 96 96\n" + img.tobytes() + b"\n")
+            elif c == "k":
+                import numpy as np
+                import entrenar_colores as ec
+                a = np.asarray(ec.dibujar(*self.color, np.random.default_rng(self.rng.randrange(1 << 30))), np.uint16)
+                v = ((a[..., 0] >> 3) << 11) | ((a[..., 1] >> 2) << 5) | (a[..., 2] >> 3)
+                raw = np.stack([(v >> 8) & 255, v & 255], -1).astype(np.uint8).tobytes()
+                self._poner(b"IMGC 160 120\n" + raw + b"\n")
             elif c == "p":
                 p = [self.rng.random() ** 3 for _ in CLASES]
                 k = self.rng.randrange(len(CLASES)); p[k] += 2.5
@@ -139,8 +153,19 @@ class SerieSimulada:
         valores = {"RES": ("10.02 kohm", "T1-T3"), "CAP": ("100.1 nF", "+T1 -T3"),
                    "DIO": ("Vf=0.64 V", "A:T1 K:T3"), "TRA": ("NPN hFE=231", "B:T2 C:T1 E:T3")}
         valor, term = valores.get(ele, ("-", "T1-T3"))
+        nominal, tol = 0.0, 0.0
+        if ele == "RES" and r.random() < 0.7:          # la camara leyo las bandas
+            nominal, tol = 10000.0, 5.0
+            if r.random() < 0.25:                       # pieza que se desvio de su valor
+                valor = "11.32 kohm"
         if r.random() < 0.04:
             ele = "INDET"
+        modo = MODOS[self.modo]
+        if modo == "VISION":
+            self._poner(f"VISION,{vis},{conf:.2f},{r.randint(380, 460)},{nominal:.1f},{tol:.2f},{r.randint(400, 600)}\n".encode())
+            return
+        if modo == "FISICO":
+            vis, conf, nominal, tol = "---", 0.0, 0.0, 0.0
         # misma regla que el firmware v3: decide el ensayo electrico y la camara
         # solo marca REVISAR si ve con confianza (>= 0.55) otra clase
         if ele == "INDET":
@@ -149,11 +174,15 @@ class SerieSimulada:
             est, mot = "REVISAR", "Abierto/mal puesto" if ele == "ABIERTO" else "Cortocircuito"
         elif conf >= 0.55 and ele != vis:
             est, mot = "REVISAR", "Vision != electrico"
+        elif ele == "RES" and nominal > 0:
+            desv = abs(float(valor.split()[0]) * 1000 - nominal) / nominal * 100
+            est, mot = ("COINCIDE", "Cumple su codigo") if desv <= tol + 2.5 else ("REVISAR", "Fuera de tolerancia")
         elif conf >= 0.80:
             est, mot = "COINCIDE", "Funcional + vision"
         else:
             est, mot = "COINCIDE", "Funcional (electrico)"
-        linea = f"RESULTADO,{self.n},{vis},{conf:.2f},{r.randint(380, 460)},{ele},{valor},{term},{est},{mot},{r.randint(1500, 2900)}\n"
+        linea = (f"RESULTADO,{self.n},{vis},{conf:.2f},{r.randint(380, 460)},{ele},{valor},{term},{est},{mot},"
+                 f"{r.randint(1500, 2900)},{nominal:.1f},{tol:.2f},{modo}\n")
         self._poner(linea.encode())
 
     def readline(self):
@@ -207,6 +236,10 @@ class App:
     def __init__(self, demo):
         self.demo = demo
         self.dataset = AQUI / ("dataset_demo" if demo else "dataset")
+        self.bandas = AQUI / ("dataset_bandas_demo" if demo else "dataset_bandas")
+        self.salida_colores = (AQUI / "resultados_demo" / "modelo_colores_demo.h" if demo else
+                               AQUI.parent / "firmware" / "ElectroVision_ESP32CAM" / "modelo_colores.h")
+        self.modo = None
         self.resultados = AQUI / ("resultados_demo" if demo else "resultados_entrenamiento")
         # En demo el modelo NO se escribe en el firmware (no es un modelo real)
         self.salida_modelo = (self.resultados / "modelo_cnn_demo.h" if demo else
@@ -252,16 +285,33 @@ class App:
             BUS.publicar("linea", origen="arduino", texto=linea)
             if linea.startswith("RESULTADO,"):
                 self._registrar(linea)
+            elif linea.startswith("MODO,"):
+                self.modo = linea.split(",")[1].strip()
+                BUS.publicar("modo", modo=self.modo)
+            elif linea.startswith("VISION,"):
+                c = linea.split(",")
+                if len(c) >= 7:
+                    BUS.publicar("vision", clase=c[1], conf=c[2], ms=c[3], nominal=c[4], tol=c[5])
 
     # ------------------------------------------------------------- inspeccion
     def _registrar(self, linea):
         campos = linea.split(",")[1:]
+        if len(campos) == 10:                      # firmware anterior: sin codigo de colores ni modo
+            campos += ["0", "0", ""]
         if len(campos) != len(CAMPOS_ARDUINO):
             return
+        if campos[-1]:
+            self.modo = campos[-1]
         fila = {"fecha": datetime.datetime.now().isoformat(timespec="seconds"), **self.etiqueta,
                 **dict(zip(CAMPOS_ARDUINO, campos))}
         self.inspecciones.append(fila)
         nuevo = not self.csv.exists()
+        if not nuevo:
+            with self.csv.open(encoding="utf-8") as f:
+                cab = f.readline().strip().split(",")
+            if "modo" not in cab:                 # CSV de una version anterior: se empieza uno nuevo
+                self.csv.rename(self.csv.with_name(self.csv.stem + f"_v3_{int(time.time())}.csv"))
+                nuevo = True
         with self.csv.open("a", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=["fecha", "clase_real", "esperado", "nota"] + CAMPOS_ARDUINO)
             if nuevo:
@@ -296,6 +346,110 @@ class App:
             "t_max_ms": t[-1] if t else None,
             "conteo_estados": {e: sum(f.get("estado") == e for f in filas) for e in ESTADOS},
         }
+
+    def poner_modo(self, modo):
+        """El firmware cambia de modo en ciclo ('m' = pulsacion larga del boton)."""
+        if modo not in MODOS:
+            raise ValueError("modo no valido")
+        if not self.arduino:
+            raise RuntimeError("Conecte el Arduino (pestana Diagnostico)")
+        actual = MODOS.index(self.modo) if self.modo in MODOS else 0
+        for _ in range((MODOS.index(modo) - actual) % 3):
+            self.arduino.write(b"m"); time.sleep(0.6)
+
+    # ------------------------------------------------- bandas de color (IA 2)
+    def _leer_imagen(self, s, cmd, prefijo, bpp):
+        s.reset_input_buffer()
+        s.write(cmd)
+        t0 = time.time()
+        while time.time() - t0 < 10:
+            linea = s.readline().decode(errors="ignore").strip()
+            if not linea.startswith(prefijo + " "):
+                continue
+            _, w, h = linea.split()
+            w, h = int(w), int(h)
+            n = w * h * bpp
+            datos, t1 = b"", time.time()
+            while len(datos) < n and time.time() - t1 < 8:
+                datos += s.read(n - len(datos))
+            if len(datos) != n:
+                raise RuntimeError(f"imagen incompleta ({len(datos)}/{n} bytes)")
+            return w, h, datos
+        raise RuntimeError("La ESP32-CAM no respondio (revise el puerto o pulse RST)")
+
+    def foto_color(self, valor, tol, bandas):
+        """Foto a color de una resistencia de valor CONOCIDO (dataset del lector de bandas)."""
+        import numpy as np
+        from PIL import Image
+        import entrenar_colores as ec
+        valor, tol, bandas = float(valor), float(tol), int(bandas)
+        if not (0.1 <= valor <= 1e9) or tol not in TOLERANCIAS or bandas not in (4, 5):
+            raise ValueError("valor, tolerancia o numero de bandas no valido")
+        ec.colores_de(valor, tol, bandas)          # comprueba que se pueda escribir con bandas
+        if not self.camara:
+            raise RuntimeError("Conecte la ESP32-CAM (pestana Diagnostico)")
+        with self.lock_cam:
+            s = self.camara
+            if isinstance(s, SerieSimulada):
+                s.color = (valor, tol, bandas)
+            w, h, datos = self._leer_imagen(s, b"k", "IMGC", 2)
+        v = np.frombuffer(datos, np.uint8).reshape(h, w, 2).astype(np.uint16)
+        v = (v[..., 0] << 8) | v[..., 1]
+        rgb = np.stack([((v >> 11) & 31) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31], -1)
+        self.bandas.mkdir(parents=True, exist_ok=True)
+        et = self._etiquetas_bandas()
+        nums = [int(n[2:6]) for n in et if re.fullmatch(r"R_\d{4}\.png", n)]
+        nombre = f"R_{(max(nums) + 1 if nums else 1):04d}.png"
+        Image.fromarray(rgb.astype(np.uint8)).save(self.bandas / nombre)
+        et[nombre] = {"valor": valor, "tol": tol, "bandas": bandas}
+        (self.bandas / "etiquetas.json").write_text(json.dumps(et, indent=1), encoding="utf-8")
+        info = self.info_bandas()
+        BUS.publicar("bandas", info=info)
+        return nombre
+
+    def _etiquetas_bandas(self):
+        p = self.bandas / "etiquetas.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+    def guardar_linea(self, d):
+        linea = {k: int(d[k]) for k in ("x0", "y0", "x1", "y1")}
+        linea["ancho"] = max(1, min(6, int(d.get("ancho", 2))))
+        if not all(0 <= linea[k] < (160 if k[0] == "x" else 120) for k in ("x0", "y0", "x1", "y1")):
+            raise ValueError("linea fuera de la imagen")
+        self.bandas.mkdir(parents=True, exist_ok=True)
+        (self.bandas / "linea.json").write_text(json.dumps(linea, indent=1), encoding="utf-8")
+        BUS.publicar("bandas", info=self.info_bandas())
+
+    def info_bandas(self):
+        et = self._etiquetas_bandas()
+        p = self.bandas / "linea.json"
+        m = self.bandas / "resultados" / "metricas_colores.json"
+        return {"n": len(et), "ultimas": sorted(et)[-8:][::-1], "etiquetas": {k: et[k] for k in sorted(et)[-8:]},
+                "linea": json.loads(p.read_text(encoding="utf-8")) if p.exists() else None,
+                "metricas": json.loads(m.read_text(encoding="utf-8")) if m.exists() else None}
+
+    def descartar_banda(self, nombre):
+        if not re.fullmatch(r"R_\d{4}\.png", nombre):
+            raise ValueError("nombre no valido")
+        et = self._etiquetas_bandas()
+        et.pop(nombre, None)
+        (self.bandas / "etiquetas.json").write_text(json.dumps(et, indent=1), encoding="utf-8")
+        destino = self.bandas / "_descartadas"; destino.mkdir(exist_ok=True)
+        if (self.bandas / nombre).exists():
+            (self.bandas / nombre).replace(destino / f"{int(time.time()*1000)}_{nombre}")
+        BUS.publicar("bandas", info=self.info_bandas())
+
+    def entrenar_colores(self):
+        import os
+        cmd = [sys.executable, "-u", str(AQUI / "entrenar_colores.py"), "--datos", str(self.bandas),
+               "--salida", str(self.salida_colores)]
+        self.salida_colores.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(cmd, cwd=AQUI, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"), timeout=600,
+                           creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        info = self.info_bandas()
+        BUS.publicar("bandas", info=info)
+        return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-4000:], "info": info}
 
     # ---------------------------------------------------------------- camara
     def foto(self, clase):
@@ -422,7 +576,8 @@ class App:
                 "dataset": self.info_dataset(), "metricas": self.metricas(),
                 "entrenando": bool(self.proc and self.proc.poll() is None), "historial": self.historial,
                 "inspecciones": self.inspecciones[-50:], "resumen": self.resumen(),
-                "etiqueta": self.etiqueta, "csv": self.csv.name, "salida_modelo": str(self.salida_modelo)}
+                "etiqueta": self.etiqueta, "csv": self.csv.name, "salida_modelo": str(self.salida_modelo),
+                "modo": self.modo, "bandas": self.info_bandas(), "salida_colores": str(self.salida_colores)}
 
 
 # =============================================================================
@@ -488,6 +643,11 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json({"puertos": puertos})
             if u.path == "/api/foto":
                 return self._archivo(APP._ruta_dataset(q["clase"][0], q["nombre"][0]))
+            if u.path == "/api/foto-color":
+                nombre = q.get("nombre", [""])[0]
+                if not re.fullmatch(r"R_\d{4}\.png", nombre):
+                    raise ValueError("nombre no valido")
+                return self._archivo(APP.bandas / nombre)
             if u.path == "/api/resultado-imagen":       # curvas / matriz de entrenamiento
                 nombre = q.get("nombre", [""])[0]
                 if nombre not in ("curvas_entrenamiento.png", "matriz_confusion_cnn.png"):
@@ -533,6 +693,20 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == "/api/foto":
                 nombre = APP.foto(d.get("clase", ""))
                 return self._json({"ok": True, "nombre": nombre, "dataset": APP.info_dataset()})
+            if ruta == "/api/modo":
+                APP.poner_modo(d.get("modo", ""))
+                return self._json({"ok": True})
+            if ruta == "/api/foto-color":
+                nombre = APP.foto_color(d.get("valor", 0), d.get("tol", 5), d.get("bandas", 4))
+                return self._json({"ok": True, "nombre": nombre, "bandas": APP.info_bandas()})
+            if ruta == "/api/linea":
+                APP.guardar_linea(d)
+                return self._json({"ok": True, "bandas": APP.info_bandas()})
+            if ruta == "/api/descartar-banda":
+                APP.descartar_banda(d.get("nombre", ""))
+                return self._json({"ok": True, "bandas": APP.info_bandas()})
+            if ruta == "/api/entrenar-colores":
+                return self._json(APP.entrenar_colores())
             if ruta == "/api/descartar":
                 APP.descartar(d.get("clase", ""), d.get("nombre", ""))
                 return self._json({"ok": True, "dataset": APP.info_dataset()})

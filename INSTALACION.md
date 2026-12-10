@@ -26,7 +26,7 @@ Cómo leerla:
 | [9](#parte-9-los-3-modos-de-cableado) | Entender los 3 modos (PROGRAMAR, FOTOS, USO) | — | 5 min |
 | [10](#parte-10-cargar-el-programa-de-la-esp32-cam) | Cargar el programa de la ESP32-CAM | sí | 20 min |
 | [11](#parte-11-unir-todo-y-comprobar) | Unir todo y comprobar | sí | 10 min |
-| [12](#parte-12-tomar-fotos-entrenar-e-inspeccionar) | Tomar fotos, entrenar e inspeccionar | sí | 2-3 h |
+| [12](#parte-12-entrenar-las-dos-ias-e-inspeccionar) | Fotos y entrenamiento de las **dos IAs**, modos e inspección | sí | 2-3 h |
 | [13](#parte-13-la-demostración) | La demostración: con laptop (voz) y con power bank | sí | 10 min |
 
 > Esta guía también está en PDF para imprimir: [INSTALACION.pdf](docs/INSTALACION.pdf).
@@ -47,15 +47,25 @@ Si tiene poco tiempo, arme **esta** configuración. Es la recomendada para la ex
 
 Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporalmente** 3 cables más y un puente (Parte 9); después se quitan.
 
-**¿Hace falta el botón?** No: el inspector mide solo cuando detecta una pieza en el zócalo. El botón sirve para dos cosas:
-- **pulsación corta:** repite la medición sin sacar la pieza;
-- **pulsación larga (más de 1.5 s):** pone el inventario en cero (la OLED dice «Inventario en cero»). Útil cuando usa **power bank**, sin PC.
+**¿Hace falta el botón?** No: el inspector mide solo cuando detecta una pieza, y los modos también se cambian desde el panel. Con el botón (útil con **power bank**, sin PC):
+- **pulsación corta:** mide en el modo actual;
+- **mantener 1.5 a 4 s:** cambia de modo. Mientras lo mantiene, la OLED dice qué pasará al soltar. Al soltar suena 1, 2 o 3 pitidos:
+
+| Pitidos | Modo | Qué hace |
+|---|---|---|
+| 1 | **COMPARACIÓN** (el de inicio) | la cámara dice qué pieza es y lee sus bandas; el circuito mide el valor real; compara ambos |
+| 2 | **FÍSICO** | solo el circuito (sirve sin cámara) |
+| 3 | **VISIÓN** | solo la cámara: tipo de pieza y valor de las bandas |
+
+- **mantener más de 4 s:** pone el inventario en cero.
+
+> **Para no tener fallas en la exposición:** las funciones nuevas (modos, bandas, LED) **no agregan ningún cable**. Lo mínimo que debe quedar es: 16 macho-macho + 7 hembra-macho (cámara con solo **3** cables). El botón es opcional (2 cables más). Asegure con cinta los 3 cables de la cámara.
 
 **Orden de trabajo (≈ 3 h en total):**
 1. Instalar los programas (Parte 3) y cargar el programa del Arduino con la cámara desactivada, `USAR_CAMARA 0` (Parte 7). **Pruebe el zócalo con piezas antes de seguir.**
 2. Conectar la cámara con sus 3 cables (Parte 8) y cargar su programa (Parte 10).
-3. Tomar fotos de sus piezas y entrenar (Parte 12): RES, TRA, DIO y NADA. Sin capacitores no pasa nada.
-4. Cargar el modelo, volver al modo USO y poner `USAR_CAMARA 1` (Partes 11 y 12.3).
+3. Tomar fotos de sus piezas y entrenar las dos IAs (Parte 12): tipo de pieza (RES, TRA, DIO, NADA) y bandas de sus resistencias azules.
+4. Cargar los modelos, volver al modo USO y poner `USAR_CAMARA 1` (Partes 11 y 12.5).
 5. Ensayar la demostración (Parte 13).
 
 > **Plan B:** si la cámara no queda lista a tiempo, deje `USAR_CAMARA 0`. El inspector funciona completo con el circuito; la OLED muestra «Cam: --».
@@ -506,38 +516,74 @@ Si dice `ESP32-CAM: NO responde`:
 
 ---
 
-## Parte 12: tomar fotos, entrenar e inspeccionar
+## Parte 12: entrenar las dos IAs e inspeccionar
+
+La ESP32-CAM lleva **dos inteligencias artificiales** que se entrenan con **fotos de sus propias piezas**, tomadas con **su** cámara y **su** luz. Así funcionan con sus componentes de verdad (las fotos de Internet no sirven: otra cámara, otra luz, otro fondo).
+
+| IA | Qué aprende | Fotos | Programa que entrena | Archivo que genera |
+|---|---|---|---|---|
+| **IA 1** – red neuronal (CNN) | **qué pieza es**: RES, CAP, DIO, TRA o NADA | gris 96×96, 150+ por clase | `entrenar_modelo.py` (botón «Entrenar CNN») | `modelo_cnn.h` |
+| **IA 2** – lector de bandas | **los colores** de las bandas de una resistencia → su valor | color 160×120, 30+ resistencias distintas | `entrenar_colores.py` (botón «Entrenar lector de bandas») | `modelo_colores.h` |
+
+Las dos se entrenan **en su PC** (no usan Internet ni GPU) con poca memoria: la IA 1 usa unos 150 MB de RAM y la IA 2 unos 30 MB. La PC sigue usable mientras entrena.
 
 **Antes de abrir el panel**, cierre el **Monitor Serie** o el Arduino IDE: un puerto COM solo lo puede usar un programa a la vez.
 
-### 12.1 Tomar las fotos (modo FOTOS)
+### 12.1 Preparar las fotos (modo FOTOS)
 1. ⛔ Desenchufe y ponga el **modo FOTOS** (los 3 cables magenta, **sin** el puente IO0). 🔌 Enchufe.
 2. Doble clic en **`INICIAR_PANEL.bat`**.
-3. Pestaña **4 · Diagnóstico** → en **ESP32-CAM** elija el **COM del Arduino** → **Conectar**. *(En este modo el Arduino está dormido; la casilla «Arduino Uno» queda sin conectar.)*
-4. Pestaña **2 · Dataset**:
-   - elija la clase (**RES**, **CAP**, **DIO** o **TRA**), ponga una pieza en el zócalo y pulse para tomar fotos. Gire o mueva un poco la pieza entre foto y foto;
-   - meta: **150 a 250 fotos por clase**, con varias piezas distintas de cada tipo;
-   - **¿No tiene alguna clase?** (por ejemplo, ningún capacitor): no tome fotos de esa clase. El entrenamiento la omite, la cámara le avisa al Arduino qué clases conoce, y el Arduino no usa la cámara para juzgar esas piezas (las sigue midiendo el circuito). Con 2 transistores, tome sus fotos girándolos y por ambos lados; los LEDs cuentan como **DIO**;
-   - clase **NADA**: unas **80 fotos** del zócalo vacío o con la pieza tapada con la mano;
-   - guarde aparte unas piezas **sin fotografiarlas**: serán las de las pruebas finales.
+3. Pestaña **4 · Conexión** → en **ESP32-CAM** elija el **COM del Arduino** → **Conectar**. *(En este modo el Arduino está dormido; «Arduino Uno» queda sin conectar.)*
+4. **Fije la luz:** una lámpara de escritorio siempre en el mismo lugar. No tome fotos con luz de ventana (cambia durante el día). La misma luz que use para las fotos es la que debe tener en la exposición.
 
-### 12.2 Entrenar
-1. Pestaña **3 · Entrenamiento** → **Entrenar CNN**. Tarda unos 8 minutos con 1000 fotos; la PC sigue usable.
-2. Al terminar, el programa escribe solo el archivo `firmware\ElectroVision_ESP32CAM\modelo_cnn.h`.
-3. En la pestaña Diagnóstico pulse **Desconectar** y cierre el panel (la ventana negra).
+### 12.2 IA 1: fotos de qué pieza es
+Pestaña **2 · Fotos**, tarjeta **IA 1**:
+1. Elija la clase (**RES**, **CAP**, **DIO** o **TRA**), ponga una pieza en el zócalo y pulse **Tomar 1 foto** o **Ráfaga** (toma 10 seguidas: mueva o gire un poco la pieza entre foto y foto).
+2. Meta: **150 a 250 fotos por clase**, con varias piezas distintas de cada tipo. Los LEDs cuentan como **DIO**.
+3. Clase **NADA**: unas **80 fotos** del zócalo vacío o con la mano encima.
+4. **¿No tiene alguna clase?** (por ejemplo, ningún capacitor): no tome fotos de esa clase. El entrenamiento la omite y el Arduino no usa la cámara para esas piezas (las sigue midiendo el circuito).
+5. Pulse una foto de la galería para **descartarla** si salió movida o tapada.
+6. Guarde aparte unas piezas **sin fotografiarlas**: serán las de las pruebas finales (así la prueba es honesta).
 
-### 12.3 Cargar el modelo en la ESP32-CAM
-Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). Ahora en el Monitor Serie debe aparecer:
+### 12.3 IA 2: fotos de las bandas (sus resistencias azules)
+Sus resistencias son de **cuerpo azul**: son de **película metálica, 1 %**, y tienen **5 bandas**: 3 cifras, multiplicador y tolerancia (marrón = 1 %). Ejemplo: marrón-negro-negro-rojo-marrón = 100 × 100 = **10 kΩ ±1 %**.
+
+Pestaña **2 · Fotos**, tarjeta **IA 2**:
+1. Ponga una resistencia cuyo valor **sepa con seguridad** (de la bolsa rotulada, o mídala antes con el modo FÍSICO) en el zócalo, **acostada y siempre igual**: la **banda de tolerancia hacia T3** (a la derecha de la foto). La banda de tolerancia es la que está más separada de las demás.
+2. Escriba su valor (por ejemplo `4.7k`, `220`, `1M`), deje **5 bandas (azul, 1 %)** y pulse **Tomar foto a color**.
+3. **Solo la primera vez:** haga **dos clics** sobre la foto, uno en la **primera banda** y otro en la **banda de tolerancia**. Aparece una línea verde: es por donde la cámara «lee» los colores. Si quedó torcida, pulse **Volver a marcar la línea**. Si las resistencias no quedan siempre en el mismo lugar, suba el **Ancho** a 3 o 4.
+4. Cambie de resistencia y repita. Meta: **30 o más resistencias de valores distintos** (así aparecen todos los colores: negro, marrón, rojo, naranja, amarillo, verde, azul, violeta, gris y blanco). Dos o tres fotos de cada una, moviéndola un poco, ayudan.
+5. Pulse una foto de la galería para descartarla si quedó mal puesta.
+
+> **Límite honesto de la IA 2:** una banda **azul** (cifra 6) sobre un cuerpo **azul** casi no se distingue. Si la cámara cuenta menos bandas de las que deberían ser, **descarta la lectura** y decide el circuito (no inventa un valor). Lo mismo si duda: solo usa la lectura si al menos 2 de 3 cuadros dan el mismo valor.
+
+### 12.4 Entrenar
+Pestaña **3 · Entrenar IA**:
+1. **IA 1 → Entrenar CNN.** Tarda unos 8 minutos con 1000 fotos. Al final muestra la exactitud con fotos que **no** usó para aprender, la matriz de confusión y escribe solo `firmware\ElectroVision_ESP32CAM\modelo_cnn.h`.
+2. **IA 2 → Entrenar lector de bandas.** Tarda segundos. Muestra en cuántas fotos encontró las bandas y cuántos valores acertó dejando cada foto fuera (validación honesta). Escribe `modelo_colores.h`.
+3. Anote esas cifras: son los **resultados reales** para el informe.
+4. En la pestaña Conexión pulse **Desconectar** y cierre el panel (la ventana negra).
+
+*(Por consola, sin panel: `python entrenar_modelo.py` y `python entrenar_colores.py`, dentro de la carpeta `python`.)*
+
+### 12.5 Cargar las dos IAs en la ESP32-CAM
+Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). El programa incluye solo los dos archivos que generó el entrenamiento. En el Monitor Serie debe aparecer:
 ```
 [OK] Autoprueba CNN: salida identica a la de Python | inferencia ... ms
+[OK] Lector de bandas: ... muestras de color
 ```
+Prueba rápida, todavía en el Monitor Serie (115200): ponga una resistencia y escriba `b`. Debe responder con sus colores y su valor, por ejemplo `BANDAS 5 bandas: marron negro negro rojo marron -> 1e+04 ohm +-1% (conf 1.00)`. Si dice «no se pudo leer», revise que la resistencia esté sobre la línea verde, con la tolerancia hacia T3.
 
-### 12.4 Inspeccionar (modo USO)
+### 12.6 Inspeccionar (modo USO)
 1. ⛔ Desenchufe y ponga el **modo USO** (sin cables magenta). 🔌 Enchufe.
-2. Abra el panel (**`INICIAR_PANEL.bat`**). En **4 · Diagnóstico** conecte **Arduino Uno** con su COM.
-3. Pestaña **1 · Inspección**: elija la **clase real** de la pieza y el **resultado esperado**, y pulse **Inspeccionar ahora**. También puede simplemente insertar la pieza o pulsar el botón físico.
-4. **Voz (modo Jarvis):** con la casilla **Voz** marcada, la laptop dice cada resultado en voz alta (por ejemplo: *"Resistencia de 21 coma 6 kiloohmios. Cajón de 22 kiloohmios. Pieza apta para reutilizar."*). Pulse **Probar voz** antes de la exposición y suba el volumen. Usa la voz de Windows: no necesita Internet.
-5. Cada resultado queda en `python\pruebas_FECHA.csv` y el panel calcula la exactitud y las matrices de confusión para el informe.
+2. Abra el panel. En **4 · Conexión** conecte **Arduino Uno** con su COM.
+3. Pestaña **1 · Inspección**: elija el modo (**Comparación**, **Físico** o **Visión**) con los botones grandes, o con el botón físico.
+4. Inserte la pieza (mide solo) o pulse **Inspeccionar ahora**.
+5. **Valor teórico vs. valor real:** en modo Comparación, con una resistencia, la tarjeta de la derecha dibuja las bandas que **leyó la cámara**, su valor y su rango, y dice **CUMPLE SU VALOR** o **FUERA DE TOLERANCIA**. Criterio: desviación ≤ tolerancia + 2.5 % (el error del circuito). Si la cámara no leyó las bandas, ábralas en **Elegir las bandas a mano**.
+6. **LED: ¿su voltaje corresponde?** Elija el color del LED que va a probar. Al medirlo dice si **funciona y corresponde** a ese color, si funciona pero su Vf es de otro color, o si no es un LED.
+7. **Voz:** con la casilla **Voz** marcada, la laptop lo dice en voz alta (*"Resistencia de 10 kiloohmios. Según sus bandas debería medir 10 kiloohmios, más o menos 1 por ciento. Desviación de más 0 coma 2 por ciento. Dentro de tolerancia."*). Pulse **Probar voz** antes y suba el volumen.
+8. Si quiere usar las fotos para el informe, abra **Etiquetar para el informe** y ponga la clase real y el resultado esperado: el panel calcula la exactitud y las matrices de confusión. Todo queda en `python\pruebas_FECHA.csv`.
+
+> Con resistencias de 1 % el circuito no alcanza a verificar el 1 % exacto (mide con ±2.3 %): lo que sí detecta es una resistencia **muy** desviada, quemada o mal rotulada. Con resistencias de 5 % la verificación es completa.
 
 Qué significa cada resultado:
 
@@ -557,7 +603,7 @@ La que decide es la medición eléctrica. Si la cámara no responde o no está s
 |---|---|---|---|
 | Cargar el programa del **Arduino** | USO | Arduino Uno / COM del Arduino | (panel cerrado) |
 | Cargar el programa de la **ESP32-CAM** | PROGRAMAR | AI Thinker ESP32-CAM / COM del Arduino | (panel cerrado) |
-| **Tomar fotos** | FOTOS | (IDE cerrado) | «ESP32-CAM» en el COM del Arduino |
+| **Tomar fotos** (IA 1 y 2) | FOTOS | (IDE cerrado) | «ESP32-CAM» en el COM del Arduino |
 | **Entrenar** | cualquiera | — | (no necesita conexión) |
 | **Inspeccionar** | USO | (IDE cerrado) | «Arduino Uno» en el COM del Arduino |
 
@@ -605,11 +651,11 @@ Para la explicación técnica (cómo mide y por qué se eligió cada cosa), vea 
 
 ### 13.3 Guion sugerido (3 minutos)
 1. **El problema:** los aparatos desechados (RAEE) tienen piezas que todavía sirven, pero nadie sabe cuáles; probarlas una a una con multímetro es lento y exige saber electrónica.
-2. **Resistencia sana:** el aparato la reconoce, mide su valor, dice en qué cajón va y la marca apta.
-3. **Transistor:** reconoce si es NPN o PNP (aunque se vean iguales), cuáles son sus patas y su ganancia.
-4. **Diodo o LED:** los distingue por su caída de tensión.
-5. **Pieza mala o en corto:** LED amarillo, no apta.
-6. **La cámara:** muestra en la OLED lo que ve («Cam: RES 0.93») y avisa si la pieza no es lo que parece.
+2. **Resistencia, modo COMPARACIÓN:** la cámara reconoce que es una resistencia y lee sus bandas (valor teórico); el circuito mide su valor real; el sistema dice si **cumple su valor** y en qué cajón va.
+3. **Modo VISIÓN y modo FÍSICO** (botón, 2 y 3 pitidos): muestre que cada mitad funciona sola.
+4. **Transistor:** reconoce si es NPN o PNP (aunque se vean iguales), cuáles son sus patas y su ganancia.
+5. **LED:** dice si funciona y si su voltaje corresponde a su color; un diodo común lo distingue por su caída.
+6. **Pieza mala o en corto:** LED amarillo, no apta.
 7. **Inventario:** al final la pantalla muestra cuántas piezas se recuperaron.
 
 ### 13.4 Revisión antes de salir de casa
