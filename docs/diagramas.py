@@ -115,6 +115,19 @@ cable(5, [OPIN["SDA"], (41, -12.3), (AX0 + AW + 6.6, -12.3), (AX0 + AW + 6.6, AY
 cable(6, [SPIN["marrón"], (36, -20), (33.5, -20), (33.5, -2.2), (33, -2.2)], COL["GND"])
 cable(6, [SPIN["rojo"], (38, -19.2), (34.2, -19.2), (34.2, -1.2), (34, -1.2)], COL["5V"])
 cable(6, [SPIN["naranja"], (40, -18.4), (31.8, -18.4), (31.8, -5.6), (PIN["9"][0], -5.6), PIN["9"]], COL["SRV"], "pin 9")
+for _e in EL[-3:]:
+    _e["var"] = "servo"
+# Indicador de 3 LEDs (opción recomendada): ánodo en la fila f, cátodo al lado, 330 Ω del cátodo (fila j) al riel −
+LEDS = [  # (pin, ruta, col_anodo, color, nombre)
+    ("13", [PIN["13"], (PIN["13"][0], -5.6), (20, -5.6), (20, 4)], 20, "#d62728", "rojo"),
+    ("9", [PIN["9"], (PIN["9"][0], -6.0), (30, -6.0), (30, 4)], 30, "#2ca02c", "verde"),
+    ("A3", [PIN["A3"], (PIN["A3"][0], AY0 - 1.3), (32.6, AY0 - 1.3), (32.6, -3.0), (39, -3.0), (39, 4)], 39, "#e0b000", "amarillo"),
+]
+M330 = ["#ff7f0e", "#ff7f0e", "#8B4513"]      # 330 Ω naranja-naranja-marrón
+for pin, ruta, ca, colr, nom in LEDS:
+    cable(6, ruta, colr, f"pin {pin}")
+    EL[-1]["var"] = "led"
+    EL.append(dict(t="led", paso=6, a=ca, k=ca + 1, color=colr, nombre=nom, var="led"))
 EL.append(dict(t="buzzer", paso=6, a="h33", b="h36"))
 cable(6, ruta_sup("8", hoyo("j33"), 2.2), COL["BUZ"], "pin 8")
 puente(6, "j36", "-36", COL["GND"])
@@ -252,6 +265,25 @@ def dibujar_extra(ax, e, on):
                 ax.add_patch(Circle((x, y), 0.28, fc="#999", zorder=8))
         if on:
             ax.text(c2 + 1.0, 6.5, "botón\n(cruza el canal)", fontsize=6.5, va="center")
+    elif e["t"] == "led":
+        a, k = e["a"], e["k"]
+        cc = e["color"] if on else "#e5e5e5"
+        ax.plot([a, a], [5, 6.3], color="#888", lw=1.2, zorder=5)
+        ax.plot([k, k], [5, 6.3], color="#888", lw=1.2, zorder=5)
+        ax.add_patch(Circle((a + 0.5, 6.9), 0.95, fc=cc, ec="#000", lw=0.8, zorder=7))
+        for x, y in ((a, 5), (k, 5)):
+            ax.add_patch(Circle((x, y), 0.26, fc="#999", zorder=8))
+        # 330 Ω vertical de j(k) al riel −
+        c2 = "#444" if on else "#bbb"
+        ax.plot([k, k], [1, -2.2], color=c2, lw=1.5, zorder=5)
+        ax.add_patch(FancyBboxPatch((k - 0.32, -0.95), 0.64, 1.6, boxstyle="round,pad=0.05", fc="#e9d3a7" if on else "#eee", ec=c2, zorder=6))
+        for i, bc in enumerate(M330):
+            ax.add_patch(Rectangle((k - 0.32, 0.3 - i * 0.4), 0.64, 0.17, fc=bc if on else "#ddd", ec="none", zorder=7))
+        for x, y in ((k, 1), (k, -2.2)):
+            ax.add_patch(Circle((x, y), 0.25, fc=c2, zorder=8))
+        if on:
+            ax.text(a + 0.5, 8.3, "LED " + e["nombre"], fontsize=6.5, ha="center", va="bottom", zorder=12, weight="bold",
+                    bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.85))
     elif e["t"] == "cap":
         x = e["x"]
         ax.plot([x, x], [-1.2, 1.6], color="#666", lw=1.2, zorder=5)
@@ -269,7 +301,7 @@ def dibujar_extra(ax, e, on):
                     color=COL["PROG"], weight="bold", zorder=10,
                     bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=COL["PROG"]))
 
-def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None, mostrar_servo=None):
+def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None, mostrar_servo=None, var="led"):
     fig, ax = plt.subplots(figsize=(17, 11.5), dpi=100)
     ax.set_xlim(-8, NCOL + 12)
     ax.set_ylim(AY0 - 9, 17.5)
@@ -277,7 +309,7 @@ def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None,
     ax.axis("off")
     dibujar_protoboard(ax)
     pines_ard, pines_esp = set(), set()
-    usados = [e for e in EL if e["paso"] <= paso_max]
+    usados = [e for e in EL if e["paso"] <= paso_max and e.get("var", var) == var]
     for e in usados:
         on = e["paso"] == resaltar_paso if resaltar_paso is not None else True
         if e["t"] == "cable" and on:
@@ -295,7 +327,7 @@ def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None,
         dibujar_esp32(ax, pines_esp)
     if paso_max >= 5:
         dibujar_oled(ax, resaltar_paso in (5, None))
-    if paso_max >= 6:
+    if paso_max >= 6 and var == "servo":
         dibujar_servo(ax, resaltar_paso in (6, None))
     for e in sorted(usados, key=lambda e: (e["paso"] == resaltar_paso or resaltar_paso is None)):
         on = e["paso"] == resaltar_paso if resaltar_paso is not None else True
@@ -345,7 +377,7 @@ def fig_protoboard():
 def fig_arduino():
     fig, ax = plt.subplots(figsize=(12, 9.5), dpi=100)
     ax.set_xlim(AX0 - 4, AX0 + AW + 3); ax.set_ylim(AY0 - 3, AY0 + AH + 3); ax.set_aspect("equal"); ax.axis("off")
-    usados = {"SCL", "SDA", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "RESET", "5V", "GND", "A0", "A1", "A2", "A4", "A5", "0", "1"}
+    usados = {"SCL", "SDA", "13", "A3", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "RESET", "5V", "GND", "A0", "A1", "A2", "A4", "A5", "0", "1"}
     dibujar_arduino(ax, usados)
     ax.set_title("Arduino Uno: nombres de los pines (en amarillo los que usa el proyecto)", fontsize=13, weight="bold", loc="left")
     ax.text(AX0 + 14, AY0 - 2.2, "Conector de ARRIBA: pines digitales 0-13.   Conector de ABAJO: 5V, GND, RESET y analógicos A0-A5.\n"
@@ -424,10 +456,14 @@ figura(5, 5, "Paso 5 · Pantalla OLED (cables hembra-macho)", "05_oled.png",
        ["OLED GND → riel azul (−)   ·   OLED VCC → riel rojo (+)",
         "OLED SCL → pin A5 del Arduino   ·   OLED SDA → pin A4 del Arduino",
         "¡Lea las letras de SU pantalla! En algunas el orden es VCC-GND-SCL-SDA."])
-figura(6, 6, "Paso 6 · Servo, buzzer y botón", "06_servo_buzzer_boton.png",
-       ["Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9   (use cables macho-macho dentro del conector del servo)",
-        "Buzzer: pata larga (+) en h33, pata corta en h36   ·   pin 8 → j33   ·   cable de j36 al riel −",
-        "Botón: cruzando el canal en e43, e45, f43, f45   ·   pin 12 → a43   ·   cable de j45 al riel −"])
+figura(6, 6, "Paso 6 · LEDs indicadores, buzzer y botón", "06_leds_buzzer_boton.png",
+       ["LED rojo: pata larga en f20, corta en f21 · 330 Ω de j21 al riel − · pin 13 → g20   (pata larga = + = ánodo)",
+        "LED verde: f30 / f31 · 330 Ω de j31 al riel − · pin 9 → g30      LED amarillo: f39 / f40 · 330 Ω de j40 al riel − · pin A3 → g39",
+        "Buzzer: + en h33, − en h36 · pin 8 → j33 · j36 al riel −      Botón: e43, e45, f43, f45 · pin 12 → a43 · j45 al riel −"])
+figura(6, 6, "Paso 6 (alternativa) · Servo en lugar de los LEDs", "06b_servo_opcional.png",
+       ["Solo si prefiere la aguja del servo: ponga INDICADOR_LEDS 0 en el programa y NO arme los 3 LEDs.",
+        "Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9.   Buzzer y botón: igual que con LEDs.",
+        "Ojo: el servo consume ~250 mA al moverse; con la cámara se supera el límite del USB (500 mA)."], var="servo")
 figura(7, 7, "Paso 7 · ESP32-CAM (conexión de USO, queda siempre)", "07_esp32cam.png",
        ["ESP32 5V → riel rojo (+)   ·   ESP32 GND → riel azul (−)   ·   ESP32 IO14 → pin 2 del Arduino (directo)",
         "Divisor: pin 3 → j50 · resistencia 1 kΩ de h50 a h54 · resistencia 2 kΩ de i54 a i58 · cable de j58 al riel −",

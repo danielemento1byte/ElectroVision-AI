@@ -1,12 +1,24 @@
 # ElectroVision AI: guía de construcción y uso
 
-Inspector autónomo de componentes electrónicos: **ESP32-CAM** (visión con CNN int8) y **Arduino Uno** (ensayo eléctrico de baja tensión, OLED, servo y buzzer).
+Inspector autónomo que decide si un componente **recuperado de aparatos desechados (RAEE)** sirve para reutilizarse. La decisión la toma un **circuito de ensayo de 3 terminales** con un Arduino Uno o Nano y seis resistencias: identifica resistencias, capacitores, diodos y transistores, mide su valor, ubica sus patas y detecta piezas abiertas, en corto o degradadas. Una **ESP32-CAM** con una red neuronal int8 es un **complemento opcional**: avisa si la pieza no es lo que aparenta.
 UNI, FIIS. Electricidad y Electrónica Industrial TE501V, 2026-2.
+
+| Nivel | Qué lleva | Consumo | Costo referencial |
+|---|---|---|---|
+| **Básico** | Arduino Uno/Nano, 3 × 1 kΩ, 3 × 470 kΩ, 3 LEDs + 330 Ω, buzzer, botón | 109 mA | ≈ S/ 40–55 |
+| + pantalla | OLED I2C (muestra valor y patas) | 129 mA | ≈ S/ 55–70 |
+| Completo | + ESP32-CAM (aspecto vs. función) | 289 mA | ≈ S/ 95–120 |
+
+| Resultado | LED | Significado |
+|---|---|---|
+| **COINCIDE** | verde | pieza funcional: **apta** para reutilizar |
+| **REVISAR** | amarillo | abierta, en corto, transistor con hFE < 30, o la cámara ve otro tipo de pieza: **no apta** |
+| **NO CONCLUYENTE** | rojo | el ensayo no pudo decidir (mal contacto): **repetir** |
 
 ```
 ElectroVision_AI/
 ├── firmware/
-│   ├── ElectroVision_ArduinoUno/ElectroVision_ArduinoUno.ino   ← probador de 3 terminales + fusión + OLED/servo/buzzer
+│   ├── ElectroVision_ArduinoUno/ElectroVision_ArduinoUno.ino   ← probador de 3 terminales + criterio de aptitud + LEDs/OLED/buzzer
 │   └── ElectroVision_ESP32CAM/
 │       ├── ElectroVision_ESP32CAM.ino   ← cámara + CNN + UART con el Arduino
 │       ├── cnn_int8.h                   ← motor de inferencia int8 (C puro, sin librerías)
@@ -24,14 +36,17 @@ pruebas/
 ```
 
 **Lo que ya está verificado en la PC (sin hardware):**
-- El firmware del Arduino compila (60 % de flash) y el `.hex` real pasó **43/43 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ, capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, las reglas de fusión, cámara caída, respuesta `ERR` o «no veo pieza» (`NADA`), detección automática y diagnóstico. Pasa igual con R_H = 470 kΩ y con R_H = 1 MΩ.
+- El firmware del Arduino compila (19.3 KB con LEDs, 59 % de flash; cabe en un Nano) y el `.hex` real pasó **48/48 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
+- El circuito está optimizado por análisis: el cambio de R_L a R_H se hace en √(R_L·R_H) ≈ 21.9 kΩ (el firmware lo calcula solo), lo que baja el peor error de cuantización de 4.4 % a 2.3 %. Ver [docs/img/an_error_resistencia.png](docs/img/an_error_resistencia.png) y [docs/img/an_corriente.png](docs/img/an_corriente.png).
 - El firmware de la ESP32-CAM compila con y sin modelo entrenado.
 - El motor `cnn_int8.h` compilado en C da **exactamente** los mismos números (int32) que la simulación entera de Python (50/50 imágenes, modelo de 5 clases con confianza calibrada).
 - El panel funciona de punta a punta en modo `--demo` (conexión, fotos, entrenamiento con curva en vivo, inspecciones y matrices).
 - Consumo medido: panel ≈ 30 MB de RAM; entrenamiento con 1250 fotos ≈ 190 MB de RAM y ~1.2 núcleos, con prioridad baja. Apto para una PC de 2 GB.
 - Windows Defender: **sin amenazas** en la carpeta del proyecto. El código no se conecta a Internet: el panel solo escucha en `127.0.0.1`.
 
-**Lo que solo usted puede hacer:** armar el circuito, tomar las fotos de **sus** componentes con **su** ESP32-CAM y entrenar (un comando). Ninguna red entrenada con fotos ajenas reconocerá bien las piezas bajo su cámara y su iluminación.
+**Lo que solo usted puede hacer:** armar el circuito y validarlo con un multímetro. Si agrega la cámara, tomar las fotos de **sus** componentes con **su** ESP32-CAM y entrenar (un comando): ninguna red entrenada con fotos ajenas reconocerá bien las piezas bajo su cámara y su iluminación.
+
+**Versión básica sin cámara:** ponga `#define USAR_CAMARA 0` en el firmware del Arduino (los LEDs ya vienen activados con `INDICADOR_LEDS 1`) y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
 
 ---
 
@@ -65,14 +80,15 @@ git pull
 
 | Cant. | Componente | Nota |
 |---|---|---|
-| 1 | Arduino Uno R3 (o compatible CH340) | |
-| 1 | ESP32-CAM AI-Thinker (OV2640) | se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
-| 1 | OLED I2C 128×64 (0.96" SSD1306 o 1.3" SH1106) | dirección 0x3C o 0x3D: se detecta sola |
-| 1 | Micro servo SG90 | aguja sobre escala COINCIDE / REVISAR / NO CONCLUYENTE |
+| 1 | Arduino Uno R3 o Nano (o compatible CH340) | mismo ATmega328P y mismos pines |
+| 3 + 3 | LEDs verde, amarillo y rojo + 3 resistencias de 330 Ω | indicador APTA / REVISAR / REPETIR (con `INDICADOR_LEDS 1`) |
+| 1 | OLED I2C 128×64 (0.96" SSD1306 o 1.3" SH1106) | *recomendado*; dirección 0x3C o 0x3D: se detecta sola |
+| 1 | ESP32-CAM AI-Thinker (OV2640) | *opcional*; se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
+| 1 | Micro servo SG90 | *opcional*, en lugar de los LEDs (`INDICADOR_LEDS 0`); consume hasta 250 mA al moverse |
 | 1 | Buzzer **activo** 5 V | si el suyo es pasivo ponga `BUZZER_PASIVO 1` |
 | 1 | Pulsador | botón INSPECCIONAR |
 | 3 | Resistencia **1 kΩ** | R_L del probador (una por terminal) |
-| 3 | Resistencia **470 kΩ** o **1 MΩ** | R_H del probador. Los kits suelen traer 1 MΩ: sirve, ver Paso 1 |
+| 3 | Resistencia **470 kΩ** o **1 MΩ** | R_H del probador. Los kits suelen traer 1 MΩ: sirve, ver Paso 1. Las 6 pueden salir de tarjetas desechadas: mídalas con multímetro y escriba su valor real |
 | 1 + 1 | Resistencias 1 kΩ y 2 kΩ (o 2 × 1 kΩ en serie) | divisor 5 V → 3.3 V (Arduino TX → ESP32 RX) |
 | 1 | Protoboard + cables | los 3 terminales T1, T2, T3 son 3 columnas de la protoboard |
 | 1 | Capacitor electrolítico 470 µF (o 100 µF) | entre 5 V y GND de la ESP32-CAM |
@@ -111,12 +127,13 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 | UART visión | ESP32-CAM **GPIO14** (TX) | Arduino **D2** (RX) | directo (3.3 V es "1" para el ATmega) |
 | UART comando | Arduino **D3** (TX) | ESP32-CAM **GPIO15** (RX) | **1 kΩ en serie + 2 kΩ a GND** (5 V → 3.3 V) |
 | OLED | SDA / SCL | Arduino **A4 / A5** | VCC a 5 V (o 3.3 V), GND |
-| Servo SG90 | señal (naranja) | Arduino **D9** | rojo a 5 V, marrón a GND |
+| LED verde / amarillo / rojo | ánodo (pata larga) | Arduino **D9 / A3 / D13** | cada uno con **330 Ω** en serie; cátodo a GND (≈ 9 mA) |
+| Servo SG90 (opcional, en vez de LEDs) | señal (naranja) | Arduino **D9** | rojo a 5 V, marrón a GND; `INDICADOR_LEDS 0` |
 | Buzzer | + | Arduino **D8** | − a GND |
 | Pulsador | un lado | Arduino **D12** | otro lado a GND (pull-up interno) |
 | **GND** | Arduino GND | ESP32-CAM GND | **obligatorio** (sin GND común no hay comunicación) |
 
-**Alimentación:** todo se alimenta por el USB del Arduino: la ESP32-CAM toma 5 V del riel (+), con un capacitor de 470 µF entre (+) y (−) para que no se reinicie (*brownout*) cuando se mueve el servo. El firmware desconecta el servo después de moverlo. Si aun así se reinicia, use otro puerto USB o un hub con alimentación propia.
+**Alimentación:** todo se alimenta por el USB del Arduino (límite 500 mA). Presupuesto por la ley de corrientes de Kirchhoff (valores típicos): básica con LEDs 109 mA, completa con LEDs y cámara 289 mA, completa con servo **530 mA**, que supera el USB y reinicia la ESP32-CAM (*brownout*). Por eso los LEDs son la opción recomendada. Con cámara, ponga un capacitor de 470 µF entre (+) y (−) junto a la ESP32-CAM.
 
 **Comunicación con la PC:** la ESP32-CAM no tiene USB propio; usa el del Arduino con los modos PROGRAMAR / FOTOS / USO descritos en la [guía](INSTALACION.md#parte-9-los-3-modos-de-cableado).
 > Retire la microSD de la ESP32-CAM: GPIO14 y GPIO15 son también líneas del lector SD.
@@ -170,7 +187,7 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
    - **Modo PROGRAMAR** (Arduino como puente USB): cable de RESET del Uno a GND; Uno pin 0 (RX) → ESP32 U0R; Uno pin 1 (TX) → ESP32 U0T; puente IO0 → GND. En el IDE elija el **COM del Arduino**. Pulse RST en la ESP32-CAM, cargue, quite el puente IO0 y pulse RST.
    - **Con base ESP32-CAM-MB** (solo la primera vez, antes de montarla): conéctela por USB y cargue. La base tapa los pines, así que después hay que sacarla para cablearla.
 3. Cargue `ElectroVision_ESP32CAM.ino`. En el Monitor Serie (115200) debe salir `MODO PRUEBA DE CONEXION` (aún no hay modelo) y `[OK] ... lista`.
-4. Conecte la UART al Arduino (tabla de arriba) y escriba `d` en el Monitor del Arduino: debe decir `ESP32-CAM: OK (responde PONG)`. Con `i` verá la clase simulada con confianza 0.50 y el estado **NO CONCLUYENTE** (correcto: aún no hay modelo).
+4. Conecte la UART al Arduino (tabla de arriba) y escriba `d` en el Monitor del Arduino: debe decir `ESP32-CAM: OK (responde PONG)`. Con `i` verá la clase simulada con confianza 0.50; como es menor que 0.55 se ignora y decide solo el ensayo eléctrico (correcto: aún no hay modelo).
 
 ### Paso 3: capturar el dataset
 ESP32-CAM en **modo FOTOS** (se usa el COM del Arduino), fija en su soporte sobre el zócalo, con la iluminación definitiva. Lo más fácil es la pestaña **2 · Dataset** del panel; por consola:
@@ -181,7 +198,7 @@ python capturar_dataset.py --puerto COM3 --clase RES
 - `Enter` = 1 foto; `r 20` = ráfaga de 20 (gire o mueva el componente entre fotos); `clase CAP` cambia de clase; `q` sale.
 - **Mínimo recomendado: 150 a 250 imágenes por clase**, con varios modelos de cada tipo (distintas bandas de color, cerámicos y electrolíticos, 1N4007/1N4148/LED, TO-92 de varias marcas).
 - **Separe aparte** las piezas que usará en las pruebas finales y no las fotografíe para entrenar.
-- **Clase `NADA` (opcional, recomendada):** unas 80 fotos del zócalo vacío, con la pieza tapada con la mano o fuera de cuadro. Así la cámara puede decir «no veo pieza» y el sistema responde NO CONCLUYENTE, en lugar de adivinar una clase con confianza alta.
+- **Clase `NADA` (opcional, recomendada):** unas 80 fotos del zócalo vacío, con la pieza tapada con la mano o fuera de cuadro. Así la cámara puede decir «no veo pieza» (y se ignora) en lugar de adivinar una clase con confianza alta y provocar un REVISAR falso.
 
 ### Paso 4: entrenar (en su PC, un comando)
 ```powershell
@@ -202,22 +219,22 @@ Indique el escenario esperado (COINCIDE / REVISAR / NO CONCLUYENTE) y la clase r
 - la matriz de confusión de la **decisión** (3×3) y la de la **visión** (4×4),
 - el acierto del ensayo eléctrico, la exactitud global y el **tiempo de respuesta** medido.
 
-Cómo provocar cada escenario:
-- **COINCIDE**: pieza sana y bien centrada.
-- **REVISAR**: resistencia abierta (cortada), diodo en corto, LED quemado, o pieza cuyo aspecto no corresponde a su función.
-- **NO CONCLUYENTE**: pieza fuera de cuadro, tapada o con la luz apagada.
+Cómo provocar cada escenario (lo ideal: piezas desoldadas de aparatos desechados, comparando con lo que dice un multímetro):
+- **COINCIDE (apta)**: pieza sana.
+- **REVISAR (no apta)**: resistencia abierta (cortada), diodo en corto, LED quemado, transistor con la base desoldada, o (con cámara) pieza cuyo aspecto no corresponde a su función.
+- **NO CONCLUYENTE (repetir)**: pieza mal insertada o con una pata sin contacto.
 
-## 5. Lógica de decisión
+## 5. Lógica de decisión (firmware v3: decide el circuito)
 
-| Condición (en este orden) | Estado | Servo | Buzzer |
-|---|---|---|---|
-| Sin respuesta de la cámara (o `ERR`), o Pmax < 0.55 | NO CONCLUYENTE | 180° | 1 tono largo |
-| La cámara no ve pieza (clase `NADA`) | NO CONCLUYENTE | 180° | 1 tono largo |
-| Ensayo eléctrico indeterminado | NO CONCLUYENTE | 180° | 1 tono largo |
-| Eléctrico ABIERTO o CORTO | REVISAR | 90° | 2 pitidos |
-| Clase visual ≠ clase eléctrica | REVISAR | 90° | 2 pitidos |
-| Clases iguales, pero 0.55 ≤ Pmax < 0.80 | REVISAR | 90° | 2 pitidos |
-| Clases iguales y Pmax ≥ 0.80 | **COINCIDE** | 0° | 1 pitido corto |
+| Condición (en este orden) | Estado | LED (servo) | Buzzer | Motivo en el OLED |
+|---|---|---|---|---|
+| Ensayo eléctrico indeterminado | NO CONCLUYENTE | rojo (180°) | 1 tono largo | repetir |
+| Eléctrico ABIERTO o CORTO | REVISAR | amarillo (90°) | 2 pitidos | Abierto / Cortocircuito |
+| Transistor con hFE < 30 (`HFE_MIN`) | REVISAR | amarillo (90°) | 2 pitidos | hFE bajo: degradado |
+| Cámara ve **otra** clase con Pmax ≥ 0.55 | REVISAR | amarillo (90°) | 2 pitidos | Vision != electrico |
+| En otro caso | **COINCIDE** | verde (0°) | 1 pitido corto | Funcional + vision (si la cámara confirma con Pmax ≥ 0.80) o Funcional (electrico) |
+
+Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la visión se ignora: **la cámara solo puede rebajar el resultado, nunca convertir una pieza mala en apta.**
 
 ## 6. Comandos
 
@@ -239,8 +256,10 @@ Cómo provocar cada escenario:
 | ESP32-CAM se reinicia al capturar | fuente débil: revise el capacitor de 470 µF; use otro puerto USB o un hub con alimentación |
 | `Camara OV2640 no iniciada` | cable plano de la cámara mal insertado |
 | `Autoprueba CNN: ... DISTINTA` | `modelo_cnn.h` y `cnn_int8.h` no corresponden: vuelva a entrenar y copie ambos |
-| Siempre NO CONCLUYENTE | modelo sin entrenar, o luz/encuadre distintos a los del dataset |
+| Siempre NO CONCLUYENTE | patas sucias u oxidadas, o pieza que no toca bien el zócalo |
+| Muchas piezas sanas salen REVISAR «Vision != electrico» | la cámara está mal entrenada o con otra luz: vuelva a entrenar, o use `USAR_CAMARA 0` |
 | Lecturas de R inestables | contactos flojos de la protoboard; limpie las patas |
+| Un LED no enciende | LED al revés (la pata larga va hacia el pin) o falta la resistencia a GND |
 | Servo vibra | normal con SoftwareSerial; el firmware lo desconecta tras moverlo |
 | Capacitor grande tarda | es normal: 1000 µF tarda unos 7 s entre medición y descarga |
 
@@ -250,6 +269,10 @@ Cómo provocar cada escenario:
 |---|---|---|
 | Probador de 3 terminales con R_L = 1 kΩ y R_H = 470 kΩ por terminal | Es la técnica del probador AVR de código abierto de K.-H. Kübbeler (mikrocontroller.net): con 6 resistencias y 3 ADC identifica R, C, diodos y BJT en cualquier orientación | Multímetro externo: no automatiza la decisión |
 | Medición ratiométrica (Rx = Rref·ΔN/(1023−Na)) | La tensión de 5 V del USB varía ±5 %; al ser una razón de cuentas, el error se cancela | Referencia interna de 1.1 V: necesitaría calibrar cada placa |
+| Cambio de R_L a R_H en √(R_L·R_H) ≈ 21.9 kΩ (N ≈ 977) | El error por cuenta del divisor es 1023/[N(1023−N)]; la media geométrica iguala el error de los dos rangos. Peor error 2.3 % en vez de 4.4 % | Cambiar en N = 1000 (44 kΩ), como la versión anterior |
+| R_H = 470 kΩ | Comparando 100 k, 220 k, 470 k, 1 M y 2.2 M: mejor equilibrio entre error en MΩ (2.3 %), capacidad mínima medible (0.48 nF) y corriente de base para hFE (9.3 µA) | 1 MΩ sirve (3.3 %), 2.2 MΩ da I_B muy baja |
+| LEDs en lugar del servo | El servo exige ~250 mA al moverse: con la cámara el total llega a 530 mA y supera los 500 mA del USB. 3 LEDs con 330 Ω suman 9 mA | Servo como única salida |
+| La decisión la toma el ensayo eléctrico | Así funciona sin cámara (versión barata) y un error de la IA nunca da un falso «apto» | Exigir que visión y electricidad coincidan con Pmax ≥ 0.80 (versión anterior: sin cámara todo era NO CONCLUYENTE) |
 | Resistencia interna del pin (22 Ω) sumada a R_L | Sin ella las resistencias < 100 Ω y los capacitores > 100 µF salían 2 % bajos (lo mostró el emulador) | — |
 | Tiempo de carga interpolado y corregido por la latencia del ADC | Cada `analogRead` tarda ~112 µs; con 470 kΩ y 2.2 nF eso es un 10 % de error | Contar solo muestras enteras |
 | CNN propia en C (`cnn_int8.h`) | TensorFlow está bloqueado en esta PC (Control inteligente de aplicaciones) y TFLite Micro ocupa más flash; el motor propio son ~120 líneas y se verifica bit a bit contra Python | Edge Impulse / TFLite: dependen de servicios o librerías externas |

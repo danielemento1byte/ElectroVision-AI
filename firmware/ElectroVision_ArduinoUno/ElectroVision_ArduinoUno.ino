@@ -1,15 +1,17 @@
 /*
   ============================================================================
-   ElectroVision AI - Firmware Arduino Uno  (v2.0)
+   ElectroVision AI - Firmware Arduino Uno  (v3.0)
    UNI - FIIS | Electricidad y Electronica Industrial TE501V | 2026-2
   ============================================================================
    Funciones:
      1. Ensayo electrico de baja tension en un zocalo de 3 terminales (T1,T2,T3)
         -> identifica RESISTENCIA, CAPACITOR, DIODO o TRANSISTOR (NPN/PNP)
            y mide su valor (ohm, nF/uF, Vf, hFE). Detecta CORTO y ABIERTO.
-     2. Pide a la ESP32-CAM la clasificacion visual (CNN int8) por UART.
-     3. Fusiona ambos diagnosticos -> COINCIDE / REVISAR / NO CONCLUYENTE.
-     4. Actua: pantalla OLED, servomotor indicador y buzzer.
+     2. (Opcional) pide a la ESP32-CAM la clasificacion visual (CNN int8).
+     3. Decide con el ensayo electrico -> COINCIDE (apto) / REVISAR / NO
+        CONCLUYENTE; la camara solo agrega la verificacion aspecto = funcion.
+        Sin camara (USAR_CAMARA 0) el inspector funciona igual.
+     4. Actua: pantalla OLED, servo o 3 LEDs (INDICADOR_LEDS) y buzzer.
      5. Envia cada resultado por USB (lineas "RESULTADO,...") para registrar
         las pruebas con python/registrar_pruebas.py.
 
@@ -23,7 +25,7 @@
      T3 = A2 directo | D10-> 1 kOhm -> T3 | D11 -> 470 kOhm -> T3
      D2 = RX  <- ESP32-CAM GPIO14 (TX)
      D3 = TX  -> divisor 1k/2k -> ESP32-CAM GPIO15 (RX)
-     D8 = buzzer | D9 = servo | D12 = pulsador a GND | A4/A5 = OLED I2C
+     D8 = buzzer | D9 = servo (o LED verde) | A3 = LED amarillo | D13 = LED rojo | D12 = pulsador a GND | A4/A5 = OLED I2C
 
    SEGURIDAD: insertar solo componentes DESCARGADOS. Nunca conectar el zocalo
    a un circuito energizado ni a capacitores cargados a mas de 5 V.
@@ -40,9 +42,13 @@
 #define AUTO_DETECCION   1   // 1 = inspecciona sola al insertar un componente
 #define BUZZER_PASIVO    0   // 0 = buzzer activo (digitalWrite) | 1 = pasivo (tone)
 #define OLED_SH1106      0   // 0 = OLED 0.96" SSD1306 | 1 = OLED 1.3" SH1106
+#define INDICADOR_LEDS   1   // 0 = servo con aguja | 1 = 3 LEDs (verde D9, amarillo A3, rojo D13): mas barato y consume menos
 
-const float UMBRAL_NO_CONCL = 0.55;   // Pmax < 0.55  -> NO CONCLUYENTE
-const float UMBRAL_COINCIDE = 0.80;   // Pmax >= 0.80 y ensayo coherente -> COINCIDE
+// La DECISION la toma el ensayo electrico. La camara es un complemento: solo
+// se usa para detectar discrepancias (aspecto distinto de la funcion medida).
+const float UMBRAL_NO_CONCL = 0.55;   // Pmax < 0.55: la camara no opina (se ignora)
+const float UMBRAL_COINCIDE = 0.80;   // Pmax >= 0.80 y misma clase: confirmado por vision
+const float HFE_MIN = 30.0;           // transistor con hFE menor: degradado -> REVISAR
 const unsigned long TIMEOUT_CAMARA_MS = 8000;
 
 // Valores REALES de las resistencias del probador (medirlas con multimetro)
@@ -57,6 +63,7 @@ const uint8_t ANG_COINCIDE = 0, ANG_REVISAR = 90, ANG_NO_CONCL = 180;
 // ------------------------------- PINES --------------------------------------
 const uint8_t PIN_CAM_RX = 2, PIN_CAM_TX = 3;
 const uint8_t PIN_BUZZER = 8, PIN_SERVO = 9, PIN_BOTON = 12, PIN_LED = 13;
+const uint8_t PIN_LED_VERDE = 9, PIN_LED_AMARILLO = A3, PIN_LED_ROJO = 13;   // solo si INDICADOR_LEDS = 1
 const uint8_t PIN_T[3]  = {A0, A1, A2};   // conexion directa (ADC / salida)
 const uint8_t PIN_RL[3] = {4, 6, 10};     // via 1 kOhm
 const uint8_t PIN_RH[3] = {5, 7, 11};     // via 470 kOhm
@@ -163,13 +170,26 @@ float resistencia(const Lectura &L, float rRef) {
 
 float aVoltios(int cuentas) { return cuentas * 5.0 / 1023.0; }
 
+// Cambio optimo de resistencia de referencia (analisis del divisor de tension):
+// el error relativo por 1 cuenta del ADC es  e(N) = 1023 / (N (1023 - N)),
+// minimo cuando Rx = Rref. Con dos referencias, el peor error del rango se
+// minimiza cambiando de R_BAJA a R_ALTA donde ambas curvas se cruzan:
+//   Rx* = sqrt(R_BAJA' * R_ALTA)  ->  N* = 1023 * k / (1 + k),  k = sqrt(R_ALTA / R_BAJA')
+// Con 1 kOhm y 470 kOhm: Rx* = 21.9 kOhm, N* = 977 cuentas (antes 1000 -> 44 kOhm,
+// donde el error por cuenta llegaba a 4.4 %; ahora el maximo es 2.3 %).
+int nCambio = 1000;
+void calcularCambioOptimo() {
+  float k = sqrt(R_ALTA / (R_BAJA + R_PIN));
+  nCambio = (int)(1023.0 * k / (1.0 + k));
+}
+
 // Caracteriza el par de terminales (i, j) midiendo en ambos sentidos.
 InfoPar caracterizarPar(uint8_t i, uint8_t j) {
   InfoPar r = {P_OTRO, 0};
   Lectura ij = medirPar(i, j, false), ji = medirPar(j, i, false);
   if (ij.cargando || ji.cargando) { r.tipo = P_CAPACITIVO; return r; }
 
-  bool cIJ = ij.va < 1000, cJI = ji.va < 1000;          // conduce con 1 kOhm
+  bool cIJ = ij.va < nCambio, cJI = ji.va < nCambio;    // conduce bien con 1 kOhm
   int dIJ = ij.va - ij.vb, dJI = ji.va - ji.vb;
 
   if (cIJ && cJI) {
@@ -407,16 +427,19 @@ ResultadoVision consultarCamara() {
 // ============================================================================
 //                       CAPA 5: FUSION DE DECISION
 // ============================================================================
+// 1) Manda el ensayo electrico: indeterminado, abierto, corto o transistor
+//    degradado deciden sin mirar la camara (funciona igual SIN camara).
+// 2) La camara solo agrega una verificacion: si ve con confianza una clase
+//    distinta de la medida, la pieza no es lo que parece -> REVISAR.
 Estado fusionar(const ResultadoVision &v, const ResultadoElectrico &e, const __FlashStringHelper* &motivo) {
-  if (!v.ok)                    { motivo = F("Sin dato de vision"); return NO_CONCLUYENTE; }
-  if (v.clase == C_NADA)        { motivo = F("Pieza no visible");   return NO_CONCLUYENTE; }
-  if (v.conf < UMBRAL_NO_CONCL) { motivo = F("Confianza baja");     return NO_CONCLUYENTE; }
   if (e.clase == C_INDET)       { motivo = F("Ensayo indetermin."); return NO_CONCLUYENTE; }
   if (e.clase == C_ABIERTO)     { motivo = F("Abierto/mal puesto"); return REVISAR; }
   if (e.clase == C_CORTO)       { motivo = F("Cortocircuito");      return REVISAR; }
-  if (e.clase != v.clase)       { motivo = F("Vision != electrico"); return REVISAR; }
-  if (v.conf < UMBRAL_COINCIDE) { motivo = F("Confianza media");    return REVISAR; }
-  motivo = F("Vision = electrico");
+  if (e.clase == C_TRA && e.valor < HFE_MIN) { motivo = F("hFE bajo: degradado"); return REVISAR; }
+  bool visionOpina = v.ok && v.clase != C_NADA && v.conf >= UMBRAL_NO_CONCL;
+  if (visionOpina && v.clase != e.clase) { motivo = F("Vision != electrico"); return REVISAR; }
+  if (visionOpina && v.conf >= UMBRAL_COINCIDE) motivo = F("Funcional + vision");
+  else motivo = F("Funcional (electrico)");
   return COINCIDE;
 }
 
@@ -471,6 +494,18 @@ void moverServo(uint8_t ang) {
   servo.write(ang);
   delay(450);
   servo.detach();
+}
+
+// Indicador del resultado: servo (aguja) o 3 LEDs, segun INDICADOR_LEDS.
+// LED: I = (5 V - Vf) / R = (5 - 2) / 330 = 9 mA, dentro de los 20 mA por pin.
+void indicar(Estado est) {
+#if INDICADOR_LEDS
+  digitalWrite(PIN_LED_VERDE, est == COINCIDE);
+  digitalWrite(PIN_LED_AMARILLO, est == REVISAR);
+  digitalWrite(PIN_LED_ROJO, est == NO_CONCLUYENTE);
+#else
+  moverServo(est == COINCIDE ? ANG_COINCIDE : est == REVISAR ? ANG_REVISAR : ANG_NO_CONCL);
+#endif
 }
 
 void pantallaInicio() {
@@ -530,7 +565,11 @@ void registrarSerial(const ResultadoVision &v, const ResultadoElectrico &e, Esta
 // ============================================================================
 void inspeccionar(bool conVision) {
   numPrueba++;
+#if INDICADOR_LEDS
+  digitalWrite(PIN_LED_VERDE, LOW); digitalWrite(PIN_LED_AMARILLO, LOW); digitalWrite(PIN_LED_ROJO, LOW);
+#else
   digitalWrite(PIN_LED, HIGH);
+#endif
   pantallaMidiendo();
   unsigned long t0 = millis();
 
@@ -543,10 +582,13 @@ void inspeccionar(bool conVision) {
 
   mostrarResultado(v, e, est, motivo, ms);       //      actuacion
   registrarSerial(v, e, est, motivo, ms);
-  if (est == COINCIDE)      { moverServo(ANG_COINCIDE); pitar(1, 150, 50); }
-  else if (est == REVISAR)  { moverServo(ANG_REVISAR);  pitar(2, 150, 150); }
-  else                      { moverServo(ANG_NO_CONCL); pitar(1, 700, 50); }
+  indicar(est);
+  if (est == COINCIDE)      pitar(1, 150, 50);
+  else if (est == REVISAR)  pitar(2, 150, 150);
+  else                      pitar(1, 700, 50);
+#if !INDICADOR_LEDS
   digitalWrite(PIN_LED, LOW);
+#endif
 }
 
 void ayuda() {
@@ -619,7 +661,11 @@ void setup() {
   camSerial.begin(9600);
   pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_LED, OUTPUT);
+#if INDICADOR_LEDS
+  pinMode(PIN_LED_VERDE, OUTPUT); pinMode(PIN_LED_AMARILLO, OUTPUT); pinMode(PIN_LED_ROJO, OUTPUT);
+#endif
   pinMode(PIN_BOTON, INPUT_PULLUP);
+  calcularCambioOptimo();
   flotarTodo();
 
   Wire.begin();
@@ -631,10 +677,10 @@ void setup() {
   oled.begin(&Adafruit128x64, direccionOLED ? direccionOLED : 0x3C);
 #endif
   oled.setFont(System5x7);
-  moverServo(ANG_REVISAR);
+  indicar(REVISAR);
   descargar();
 
-  Serial.println(F("ElectroVision AI v2.0 - Arduino Uno listo"));
+  Serial.println(F("ElectroVision AI v3.0 - Arduino Uno listo"));
   diagnostico();                     // muestra en OLED y Serial el estado de las conexiones
   delay(2500);
   pantallaInicio();

@@ -2,6 +2,12 @@
 
 Esta guía es para quien **nunca usó Arduino, ESP32-CAM, protoboard ni Python**. Explica **qué cable va en qué agujero**, **cuándo enchufar y desenchufar** cada placa, y cómo comprobar que cada paso salió bien.
 
+**Qué va a construir:** un inspector que le dice si una pieza sacada de un aparato desechado (resistencia, capacitor, diodo o transistor) **sirve para reutilizarla**: LED verde = apta, amarillo = no apta, rojo = repetir.
+
+**Dos caminos:**
+- **Versión básica (sin cámara, ≈ S/ 40–55):** haga las Partes **1, 2, 3, 5, 6 y 7**. Termina en la Parte 7 con el inspector funcionando.
+- **Versión completa (con cámara):** haga todas las partes. La cámara solo agrega un aviso cuando la pieza no es lo que aparenta.
+
 Cómo leerla:
 - Haga las partes **en orden**. Cada una termina con una **✅ Prueba**: no siga hasta que salga bien.
 - 🔌 **ENCHUFAR** = conectar el cable USB a la PC. ⛔ **DESENCHUFAR** = quitarlo.
@@ -15,8 +21,8 @@ Cómo leerla:
 | [4](#parte-4-probar-el-panel-sin-hardware) | Probar el panel en modo demo | no | 5 min |
 | [5](#parte-5-primer-contacto-con-el-arduino) | Cargar el primer programa al Arduino | Arduino solo | 10 min |
 | [6](#parte-6-armar-el-circuito-del-arduino) | Armar el circuito del Arduino (6 pasos con dibujos) | sí | 60 min |
-| [7](#parte-7-cargar-el-programa-del-arduino-y-probarlo) | Cargar el programa del Arduino y medir piezas | sí | 15 min |
-| [8](#parte-8-montar-y-conectar-la-esp32-cam) | Montar y cablear la ESP32-CAM | sí | 30 min |
+| [7](#parte-7-cargar-el-programa-del-arduino-y-probarlo) | Cargar el programa del Arduino y medir piezas (**fin de la versión básica**) | sí | 15 min |
+| [8](#parte-8-montar-y-conectar-la-esp32-cam) | *(opcional)* Montar y cablear la ESP32-CAM | sí | 30 min |
 | [9](#parte-9-los-3-modos-de-cableado) | Entender los 3 modos (PROGRAMAR, FOTOS, USO) | — | 5 min |
 | [10](#parte-10-cargar-el-programa-de-la-esp32-cam) | Cargar el programa de la ESP32-CAM | sí | 20 min |
 | [11](#parte-11-unir-todo-y-comprobar) | Unir todo y comprobar | sí | 10 min |
@@ -30,17 +36,19 @@ Cómo leerla:
 
 | Cant. | Pieza | Cómo reconocerla |
 |---|---|---|
-| 1 | **Arduino Uno** + su cable USB (USB-A a USB-B, el de impresora) | placa azul con conector USB grande |
-| 1 | **ESP32-CAM** (AI-Thinker) | placa pequeña negra con una cámara unida por un cable plano |
+| 1 | **Arduino Uno** + su cable USB (USB-A a USB-B, el de impresora) | placa azul con conector USB grande. Un **Arduino Nano** también sirve (mismos pines) |
 | 1 | **Protoboard grande** (830 agujeros, 63 columnas) | tablero blanco con agujeros, números 1-63 y letras a-j |
-| 1 | **Pantalla OLED** I2C 128×64 | pantallita con 4 pines: GND, VCC, SCL, SDA |
-| 1 | **Servo SG90** | motorcito azul con cable de 3 colores |
+| 3 | **LEDs**: uno verde, uno amarillo y uno rojo | tienen una pata más larga: es el **+ (ánodo)** |
+| 3 | Resistencia **330 Ω** (para los LEDs) | naranja-naranja-marrón |
+| 1 | **Pantalla OLED** I2C 128×64 *(recomendada)* | pantallita con 4 pines: GND, VCC, SCL, SDA |
+| 1 | **ESP32-CAM** (AI-Thinker) *(solo versión completa)* | placa pequeña negra con una cámara unida por un cable plano |
+| 1 | **Servo SG90** *(opcional, en lugar de los LEDs)* | motorcito azul con cable de 3 colores |
 | 1 | **Buzzer activo** | cilindro negro con una pata más larga |
 | 1 | **Pulsador** (botón de 4 patas) | cuadradito con un botón redondo |
 | 4 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
 | 3 | Resistencia **470 kΩ** (o **1 MΩ** si su kit no trae 470 kΩ) | ver colores en la Parte 2 |
-| 1 | Resistencia **2 kΩ** (o 1 kΩ más; vea el Paso 7) | ver colores en la Parte 2 |
-| 1 | Capacitor electrolítico **470 µF** (o 100 µF) | cilindro con una franja blanca (−) |
+| 1 | Resistencia **2 kΩ** (o 1 kΩ más; vea el Paso 7) *(solo con cámara)* | ver colores en la Parte 2 |
+| 1 | Capacitor electrolítico **470 µF** (o 100 µF) *(solo con cámara)* | cilindro con una franja blanca (−) |
 | ~25 | Cables **macho-macho** | puntas de metal en ambos extremos |
 | ~10 | Cables **hembra-macho** | un extremo con hueco (se enchufa en un pin), otro con punta |
 | — | Para el soporte de la cámara: cartón grueso o una regla, cinta adhesiva | |
@@ -251,15 +259,23 @@ Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
 
 > **Lea las letras impresas en SU pantalla.** En algunas el orden es VCC-GND-SCL-SDA. Invertir VCC y GND puede dañarla.
 
-### Paso 6: servo, buzzer y botón
+### Paso 6: LEDs, buzzer y botón
 
-![Paso 6](docs/img/06_servo_buzzer_boton.png)
+![Paso 6](docs/img/06_leds_buzzer_boton.png)
+
+Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V) / 330 Ω ≈ 9 mA. **Sin la resistencia el LED se quema.** La pata **larga** del LED es el **+**.
 
 | ☐ | Qué | Desde | Hasta |
 |---|---|---|---|
-| ☐ | servo, cable **marrón** | (meta un cable macho-macho en el conector del servo) | riel azul (−) |
-| ☐ | servo, cable **rojo** | ídem | riel rojo (+) |
-| ☐ | servo, cable **naranja** | ídem | pin **9** del Arduino |
+| ☐ | LED **rojo**: pata larga / pata corta | **f20** / **f21** | — |
+| ☐ | resistencia 330 Ω | **j21** | riel azul (−) |
+| ☐ | cable | pin **13** del Arduino | **g20** |
+| ☐ | LED **verde**: pata larga / pata corta | **f30** / **f31** | — |
+| ☐ | resistencia 330 Ω | **j31** | riel azul (−) |
+| ☐ | cable | pin **9** del Arduino | **g30** |
+| ☐ | LED **amarillo**: pata larga / pata corta | **f39** / **f40** | — |
+| ☐ | resistencia 330 Ω | **j40** | riel azul (−) |
+| ☐ | cable | pin **A3** del Arduino (conector de abajo) | **g39** |
 | ☐ | buzzer: pata **larga (+)** | — | **h33** |
 | ☐ | buzzer: pata corta | — | **h36** |
 | ☐ | cable | pin **8** del Arduino | **j33** |
@@ -269,6 +285,10 @@ Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
 | ☐ | cable | **j45** | riel azul (−) |
 
 > El botón tiene 4 patas: póngalo **sobre el canal del centro**, dos patas arriba y dos abajo. Si no entra, gírelo 90°.
+
+> **¿Prefiere el servo (aguja) en lugar de los LEDs?** No arme los 3 LEDs; conecte el servo como en el dibujo de abajo y en la Parte 7 ponga `INDICADOR_LEDS 0`. Ojo: el servo consume ~250 mA al moverse y, con la cámara conectada, el total pasa los 500 mA del USB (la cámara se reinicia).
+>
+> ![Alternativa con servo](docs/img/06b_servo_opcional.png)
 
 ### Revisión antes de enchufar
 
@@ -286,7 +306,8 @@ Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
 
    | Línea | Valor ahora | Cuándo cambiarlo |
    |---|---|---|
-   | `#define USAR_CAMARA      1` | **cámbielo a `0`** | la cámara aún no está conectada (en la Parte 11 vuelve a `1`) |
+   | `#define USAR_CAMARA      1` | **cámbielo a `0`** | la cámara aún no está conectada (en la versión básica se queda en `0`; con cámara, en la Parte 11 vuelve a `1`) |
+   | `#define INDICADOR_LEDS   1` | `1` | usa los 3 LEDs; ponga `0` solo si armó el servo |
    | `#define OLED_SH1106      0` | `0` | ponga `1` si su OLED es de 1.3 pulgadas |
    | `#define BUZZER_PASIVO    0` | `0` | ponga `1` si el buzzer no pita o suena raro |
    | `const float R_ALTA = 470000.0;` | `470000.0` | ponga `1000000.0` si usó resistencias de 1 MΩ |
@@ -298,7 +319,7 @@ Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
    OLED: OK en 0x3C
    Zocalo: vacio
    ```
-   y la pantalla OLED se enciende. El servo hace un pequeño movimiento.
+   y la pantalla OLED se enciende. Se prende el LED amarillo (o el servo se mueve a 90°).
 
 **Medir una pieza:**
 1. Las **piezas a medir** sí se pueden poner y quitar con el Arduino enchufado: el zócalo trabaja a 5 V y menos de 5 mA. (Los **cables** no.)
@@ -311,6 +332,18 @@ Pruebe también:
 - un **diodo** 1N4007 en T1 y T3 → `DIO Vf=0.6… V`;
 - un **capacitor** de 100 nF en T1 y T3 → `CAP …nF`. Los electrolíticos van con la **pata larga (+) en T1**, y descargados;
 - un **transistor** 2N2222 con sus 3 patas en **e24, e26, e28** (abra un poco las patas) → `TRA NPN hFE=…`.
+
+**Inspeccionar piezas recuperadas (versión básica):** simplemente inserte la pieza en el zócalo; en unos segundos el Arduino la mide solo (o pulse el botón). Mire el LED:
+
+| LED | Buzzer | Resultado | Qué hacer con la pieza |
+|---|---|---|---|
+| 🟢 verde | 1 pitido | **COINCIDE**: funcional | apta: guárdela por tipo y valor (la OLED muestra el valor) |
+| 🟡 amarillo | 2 pitidos | **REVISAR**: abierta, en corto o transistor degradado (hFE < 30) | no apta: descártela |
+| 🔴 rojo | tono largo | **NO CONCLUYENTE**: el ensayo no pudo decidir | limpie las patas, vuelva a insertarla |
+
+Para guardar un registro de cada pieza, use el panel (**`INICIAR_PANEL.bat`**, pestaña 4 para conectar el Arduino y pestaña 1 para inspeccionar).
+
+✅ **Fin de la versión básica.** Si no va a usar cámara, ya terminó.
 
 ⛔ **DESENCHUFE** el Arduino antes de seguir.
 
@@ -455,11 +488,13 @@ Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). Ahora
 
 Qué significa cada resultado:
 
-| En la OLED | Servo | Buzzer | Significa |
+| En la OLED | LED (servo) | Buzzer | Significa |
 |---|---|---|---|
-| **COINCIDE** | 0° | 1 pitido corto | lo que ve la cámara y lo que mide el Arduino coinciden |
-| **REVISAR** | 90° | 2 pitidos | no coinciden, o la pieza está abierta o en corto |
-| **NO CONCLUYENTE** | 180° | 1 tono largo | la cámara no ve bien la pieza o la medición no es clara |
+| **COINCIDE** | verde (0°) | 1 pitido corto | la pieza funciona: apta. Si la cámara la reconoce, el motivo dice «Funcional + vision» |
+| **REVISAR** | amarillo (90°) | 2 pitidos | abierta, en corto, transistor degradado, o la cámara ve otro tipo de pieza («Vision != electrico») |
+| **NO CONCLUYENTE** | rojo (180°) | 1 tono largo | el ensayo eléctrico no pudo decidir: vuelva a insertar la pieza |
+
+La que decide es la medición eléctrica. Si la cámara no responde o no está segura, se ignora.
 
 ---
 
@@ -490,7 +525,9 @@ Qué significa cada resultado:
 | La OLED muestra basura | Es de 1.3": ponga `OLED_SH1106 1` |
 | `ESP32-CAM: NO responde` | IO14→pin 2, pin 3→divisor→IO15, GND común, `USAR_CAMARA 1`, modo USO |
 | Las resistencias medidas saltan | Contactos flojos: empuje bien las patas en la protoboard |
-| Siempre da NO CONCLUYENTE | Falta entrenar y cargar el modelo, o la cámara/luz cambiaron desde las fotos |
+| Siempre da NO CONCLUYENTE | Patas sucias u oxidadas, o la pieza no toca bien los agujeros e24/e28 |
+| Piezas sanas salen REVISAR «Vision != electrico» | La cámara está mal entrenada o la luz cambió: vuelva a entrenar, o ponga `USAR_CAMARA 0` |
+| Un LED nunca enciende | Está al revés (la pata larga va hacia el cable del pin) o falta su resistencia al riel − |
 | El panel dice «Conecte …» | Falta conectar ese dispositivo en la pestaña 4 · Diagnóstico |
 
 > **Seguridad:** el zócalo trabaja a 5 V y menos de 5 mA. **Nunca** inserte capacitores cargados ni conecte el zócalo a un circuito encendido.

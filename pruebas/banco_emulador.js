@@ -9,6 +9,7 @@ const { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, A
 
 const HEX = process.argv[2];
 const R_H = Number(process.argv[3] || 470000);
+const MODO_LEDS = process.argv[4] === "leds";   // firmware compilado con INDICADOR_LEDS 1
 const FREQ = 16e6;
 
 // ---------------------------------------------------------------- carga .hex
@@ -33,8 +34,8 @@ const Dio = (a, k, Is, n) => ({ i(v, h, I) { const d = v[a] - v[k]; const c = Is
 const Cap = (a, b, C) => ({ din: true, vp: 0,
   i(v, h, I) { const d = v[a] - v[b]; const c = C * (d - this.vp) / h + 1e-11 * d; I[a] += c; I[b] -= c; },
   ok(v) { this.vp = v[a] - v[b]; } });
-const BJT = (b, c, e, npn) => ({ i(v, h, I) {
-  const s = npn ? 1 : -1, Is = 1e-14, bF = 200, bR = 2;
+const BJT = (b, c, e, npn, bF = 200) => ({ i(v, h, I) {
+  const s = npn ? 1 : -1, Is = 1e-14, bR = 2;
   const ef = expl(s * (v[b] - v[e]) / VT) - 1, er = expl(s * (v[b] - v[c]) / VT) - 1;
   const ic = Is * (ef - er) - Is / bR * er + 1e-12 * s * (v[c] - v[e]);
   const ib = Is / bF * ef + Is / bR * er;
@@ -170,7 +171,13 @@ portB.addListener(() => {
   if (!n && d9) servoPulso = (cpu.cycles - servoSubida) / FREQ * 1e6;
   d9 = n;
 });
-const anguloServo = () => Math.round((servoPulso - 544) / (2400 - 544) * 180);
+const anguloServoReal = () => Math.round((servoPulso - 544) / (2400 - 544) * 180);
+// En modo LEDs se traduce el LED encendido al "angulo" equivalente: verde 0, amarillo 90, rojo 180
+const anguloServo = () => {
+  if (!MODO_LEDS) return anguloServoReal();
+  const on = [portB.pinState(1), portC.pinState(3), portB.pinState(5)].map((x) => x === PinState.High);
+  return on.filter(Boolean).length !== 1 ? -999 : on[0] ? 0 : on[1] ? 90 : 180;
+};
 
 function correr(seg) { const fin = cpu.cycles + seg * FREQ; while (cpu.cycles < fin) { avrInstruction(cpu); cpu.tick(); } }
 function esperarLinea(prefijo, maxSeg) {
@@ -207,6 +214,8 @@ const casos = [
   ["R 220 ohm T1-T3", [Res(0, 2, 220)], "RES", 220, 0.05],
   ["R 1 k T1-T3", [Res(0, 2, 1000)], "RES", 1000, 0.03],
   ["R 10 k T1-T2", [Res(0, 1, 1e4)], "RES", 1e4, 0.03],
+  ["R 22 k T1-T3", [Res(0, 2, 22e3)], "RES", 22e3, 0.03],
+  ["R 33 k T1-T3", [Res(0, 2, 33e3)], "RES", 33e3, 0.03],
   ["R 47 k T2-T3", [Res(1, 2, 47e3)], "RES", 47e3, 0.05],
   ["R 100 k T1-T3", [Res(0, 2, 1e5)], "RES", 1e5, 0.05],
   ["R 1 M T1-T3", [Res(0, 2, 1e6)], "RES", 1e6, 0.05],
@@ -229,6 +238,8 @@ const casos = [
   ["PNP B=T2 C=T3 E=T1", [BJT(1, 2, 0, false)], "TRA", "B:T2 C:T3 E:T1"],
   ["PNP B=T1 C=T2 E=T3", [BJT(0, 1, 2, false)], "TRA", "B:T1 C:T2 E:T3"],
 ];
+// transistor degradado (hFE ~ 12): debe salir REVISAR aun sin camara
+const casosDegradado = [["NPN degradado hFE~12", [BJT(1, 0, 2, true, 12)]]];
 function valorNum(txt) {
   const m = txt.match(/(-?[\d.]+)\s*(Mohm|kohm|ohm|uF|nF|V)?/); if (!m) return NaN;
   const x = parseFloat(m[1]);
@@ -245,24 +256,38 @@ for (const [nombre, comp, clase, esp, tol] of casos) {
   let bien = f[5] === clase;
   if (bien && typeof esp === "number") bien = Math.abs(valorNum(f[6]) - esp) <= tol * esp;
   if (bien && typeof esp === "string") bien = f[7] === esp;
-  verificar(bien, `${nombre.padEnd(24)} -> ${f[5].padEnd(7)} ${f[6].padEnd(16)} ${f[7].padEnd(15)} ${((ahora() - tIni) * 1000).toFixed(0)} ms`);
+  // sin camara el inspector igual decide: pieza funcional -> COINCIDE, abierta/corto -> REVISAR
+  const estadoEsp = clase === "ABIERTO" || clase === "CORTO" ? "REVISAR" : "COINCIDE";
+  bien = bien && f[8] === estadoEsp;
+  verificar(bien, `${nombre.padEnd(24)} -> ${f[5].padEnd(7)} ${f[6].padEnd(16)} ${f[7].padEnd(15)} ${f[8].padEnd(9)} ${((ahora() - tIni) * 1000).toFixed(0)} ms`);
+  montar([]); correr(0.4);
+}
+
+for (const [nombre, comp] of casosDegradado) {
+  montar(comp); enviarPC("e");
+  const l = esperarLinea("RESULTADO,", 40); const f = l ? l.split(",") : [];
+  verificar(f[5] === "TRA" && f[8] === "REVISAR", `${nombre.padEnd(24)} -> ${f[5]} ${f[6]} ${f[8]} (${f[9]})`);
   montar([]); correr(0.4);
 }
 
 console.log("\n--- Inspeccion completa con camara simulada (comando 'i') ---");
+// La decision la toma el ensayo electrico; la camara solo puede marcar REVISAR
+// cuando ve con confianza (>= 0.55) una clase distinta de la medida.
 const fus = [
   ["R 10k + vision RES 0.93", [Res(0, 2, 1e4)], "RES,0.93,410\n", "COINCIDE", 0],
   ["R 10k + vision DIO 0.91", [Res(0, 2, 1e4)], "DIO,0.91,410\n", "REVISAR", 90],
-  ["R 10k + vision RES 0.70", [Res(0, 2, 1e4)], "RES,0.70,410\n", "REVISAR", 90],
-  ["R 10k + vision RES 0.40", [Res(0, 2, 1e4)], "RES,0.40,410\n", "NO CONCLUYENTE", 180],
+  ["R 10k + vision DIO 0.60", [Res(0, 2, 1e4)], "DIO,0.60,410\n", "REVISAR", 90],
+  ["R 10k + vision DIO 0.40 (se ignora)", [Res(0, 2, 1e4)], "DIO,0.40,410\n", "COINCIDE", 0],
+  ["R 10k + vision RES 0.70", [Res(0, 2, 1e4)], "RES,0.70,410\n", "COINCIDE", 0],
   ["Resistencia abierta + RES 0.95", [], "RES,0.95,410\n", "REVISAR", 90],
   ["Diodo en corto + DIO 0.90", [Res(0, 2, 0.05)], "DIO,0.90,410\n", "REVISAR", 90],
   ["NPN + TRA 0.88", [BJT(1, 0, 2, true)], "TRA,0.88,410\n", "COINCIDE", 0],
+  ["NPN degradado + TRA 0.95", [BJT(1, 0, 2, true, 12)], "TRA,0.95,410\n", "REVISAR", 90],
   ["C 100 nF + CAP 0.85", [Cap(0, 2, 100e-9)], "CAP,0.85,410\n", "COINCIDE", 0],
-  ["Diodo + camara desconectada", [D4148(0, 2)], null, "NO CONCLUYENTE", 180],
+  ["Diodo + camara desconectada", [D4148(0, 2)], null, "COINCIDE", 0],
   ["Diodo + linea ajena y DIO 0.97", [D4148(0, 2)], "[OK] boot\nDIO,0.97,380\n", "COINCIDE", 0],
-  ["Diodo + camara responde ERR", [D4148(0, 2)], "ERR,0.00,0\n", "NO CONCLUYENTE", 180],
-  ["R 10k + vision NADA 0.95", [Res(0, 2, 1e4)], "NADA,0.95,300\n", "NO CONCLUYENTE", 180],
+  ["Diodo + camara responde ERR", [D4148(0, 2)], "ERR,0.00,0\n", "COINCIDE", 0],
+  ["R 10k + vision NADA 0.95", [Res(0, 2, 1e4)], "NADA,0.95,300\n", "COINCIDE", 0],
 ];
 for (const [nombre, comp, resp, estado, ang] of fus) {
   montar(comp); respuestaCam = resp;
@@ -271,7 +296,7 @@ for (const [nombre, comp, resp, estado, ang] of fus) {
   correr(0.8); // tiempo para mover el servo
   const f = l ? l.split(",") : [];
   verificar(f[8] === estado && Math.abs(anguloServo() - ang) <= 3,
-    `${nombre.padEnd(32)} -> ${String(f[8]).padEnd(15)} servo ${anguloServo()}°  vision=${f[2]} ${f[3]}`);
+    `${nombre.padEnd(36)} -> ${String(f[8]).padEnd(15)} ${MODO_LEDS ? "LED" : "servo"} ${anguloServo()}°  vision=${f[2]} ${f[3]}  ${f[9]}`);
   montar([]); correr(0.4);
 }
 

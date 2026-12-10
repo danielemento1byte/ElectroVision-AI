@@ -139,16 +139,20 @@ class SerieSimulada:
         valores = {"RES": ("10.02 kohm", "T1-T3"), "CAP": ("100.1 nF", "+T1 -T3"),
                    "DIO": ("Vf=0.64 V", "A:T1 K:T3"), "TRA": ("NPN hFE=231", "B:T2 C:T1 E:T3")}
         valor, term = valores.get(ele, ("-", "T1-T3"))
-        if conf < 0.55:
-            est, mot = "NO CONCLUYENTE", "Confianza baja"
+        if r.random() < 0.04:
+            ele = "INDET"
+        # misma regla que el firmware v3: decide el ensayo electrico y la camara
+        # solo marca REVISAR si ve con confianza (>= 0.55) otra clase
+        if ele == "INDET":
+            est, mot = "NO CONCLUYENTE", "Ensayo indetermin."
         elif ele in ("ABIERTO", "CORTO"):
             est, mot = "REVISAR", "Abierto/mal puesto" if ele == "ABIERTO" else "Cortocircuito"
-        elif ele != vis:
+        elif conf >= 0.55 and ele != vis:
             est, mot = "REVISAR", "Vision != electrico"
-        elif conf < 0.80:
-            est, mot = "REVISAR", "Confianza media"
+        elif conf >= 0.80:
+            est, mot = "COINCIDE", "Funcional + vision"
         else:
-            est, mot = "COINCIDE", "Vision = electrico"
+            est, mot = "COINCIDE", "Funcional (electrico)"
         linea = f"RESULTADO,{self.n},{vis},{conf:.2f},{r.randint(380, 460)},{ele},{valor},{term},{est},{mot},{r.randint(1500, 2900)}\n"
         self._poner(linea.encode())
 
