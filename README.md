@@ -37,6 +37,8 @@ pruebas/
 
 ## Manual de instalación y uso
 
+> **¿Nunca usó Arduino, ESP32-CAM ni Python?** Siga la **[Guía de instalación paso a paso desde cero](INSTALACION.md)**: explica cómo instalar cada programa, cómo cargar el primer programa, cómo armar el circuito pin por pin y qué hacer si algo falla.
+
 Este manual reúne, en orden, lo necesario para poner ElectroVision AI en marcha. Cada conexión con detalle está en las secciones 1 a 7 de esta guía.
 
 ### A. Requisitos
