@@ -53,7 +53,7 @@ Este manual reúne, en orden, lo necesario para poner ElectroVision AI en marcha
 
 Con Git:
 ```powershell
-git clone <URL-del-repositorio>
+git clone https://github.com/danielemento1byte/ElectroVision-AI.git
 cd ElectroVision-AI
 ```
 O bien, en GitHub, botón **Code → Download ZIP**, y descomprima el archivo.
