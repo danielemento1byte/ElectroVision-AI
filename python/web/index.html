@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ElectroVision AI · Panel</title>
+<link rel="stylesheet" href="/web/app.css">
+<script src="/web/app.js" defer></script>
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <span class="logo" aria-hidden="true">EV</span>
+    <div>
+      <h1>ElectroVision AI</h1>
+      <p>Inspector de componentes · ESP32-CAM + Arduino Uno</p>
+    </div>
+  </div>
+  <div class="chips">
+    <span id="chip-demo" class="chip demo" hidden>MODO DEMO · datos simulados</span>
+    <span id="chip-arduino" class="chip"><i></i>Arduino</span>
+    <span id="chip-camara" class="chip"><i></i>ESP32-CAM</span>
+  </div>
+</header>
+
+<nav class="pestanas" role="tablist">
+  <button role="tab" data-p="inspeccion" aria-selected="true">1 · Inspección</button>
+  <button role="tab" data-p="dataset">2 · Dataset</button>
+  <button role="tab" data-p="entrenamiento">3 · Entrenamiento</button>
+  <button role="tab" data-p="diagnostico">4 · Diagnóstico</button>
+</nav>
+
+<main>
+<!-- ======================= INSPECCION ======================= -->
+<section id="p-inspeccion" class="panel activo">
+  <div class="fila-controles">
+    <label>Clase real
+      <select id="et-clase"><option value="">— sin etiquetar —</option>
+        <option>RES</option><option>CAP</option><option>DIO</option><option>TRA</option></select></label>
+    <label>Resultado esperado
+      <select id="et-esperado"><option value="">— sin etiquetar —</option>
+        <option>COINCIDE</option><option>REVISAR</option><option>NO CONCLUYENTE</option></select></label>
+    <label class="crece">Nota
+      <input id="et-nota" maxlength="80" placeholder="ej. R 10 kΩ, diodo quemado, pieza tapada"></label>
+    <button id="b-inspeccionar" class="primario">Inspeccionar ahora</button>
+  </div>
+  <p class="ayuda">Elija la etiqueta <b>antes</b> de inspeccionar: cada resultado se guarda con ella en <code id="csv-nombre">pruebas.csv</code> y alimenta las métricas de abajo.</p>
+
+  <div class="grid-2">
+    <article class="tarjeta" id="ultimo">
+      <h2>Última inspección</h2>
+      <div id="ultimo-vacio" class="vacio">Inserte un componente o pulse «Inspeccionar ahora».</div>
+      <div id="ultimo-contenido" hidden>
+        <div id="u-estado" class="estado"><span class="icono"></span><span class="texto"></span></div>
+        <p id="u-motivo" class="motivo"></p>
+        <dl class="datos">
+          <dt>Visión (CNN)</dt><dd><b id="u-vision"></b> <span id="u-conf"></span></dd>
+          <dt>Ensayo eléctrico</dt><dd><b id="u-elec"></b> <span id="u-valor"></span></dd>
+          <dt>Terminales</dt><dd id="u-term"></dd>
+          <dt>Tiempo total</dt><dd id="u-tiempo"></dd>
+        </dl>
+        <div class="medidor" aria-label="Confianza de la visión">
+          <div class="pista"><div id="u-barra" class="relleno"></div>
+            <span class="umbral" style="left:55%"></span><span class="umbral" style="left:80%"></span></div>
+          <div class="escala"><span>0</span><span style="left:55%">0.55</span><span style="left:80%">0.80</span><span style="left:100%">1</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="tarjeta">
+      <h2>Métricas de la sesión</h2>
+      <div class="tiles">
+        <div class="tile"><span class="et">Inspecciones</span><span id="m-n" class="val">0</span></div>
+        <div class="tile"><span class="et">Exactitud de la decisión</span><span id="m-dec" class="val">—</span></div>
+        <div class="tile"><span class="et">Exactitud visual</span><span id="m-vis" class="val">—</span></div>
+        <div class="tile"><span class="et">Tiempo medio</span><span id="m-t" class="val">—</span></div>
+      </div>
+      <h3>Matriz de confusión de la decisión <small>(filas = esperado)</small></h3>
+      <div id="mat-decision" class="matriz"></div>
+    </article>
+  </div>
+
+  <article class="tarjeta">
+    <h2>Matriz de confusión de la visión <small>(filas = clase real)</small></h2>
+    <div id="mat-vision" class="matriz"></div>
+  </article>
+
+  <article class="tarjeta">
+    <h2>Historial</h2>
+    <div class="tabla-scroll">
+      <table class="tabla" id="tabla-hist">
+        <thead><tr><th>#</th><th>Real</th><th>Esperado</th><th>Visión</th><th>Pmax</th><th>Eléctrico</th><th>Valor</th><th>Estado</th><th>ms</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </article>
+</section>
+
+<!-- ======================= DATASET ======================= -->
+<section id="p-dataset" class="panel">
+  <div class="fila-controles">
+    <label>Clase a fotografiar
+      <select id="ds-clase"><option>RES</option><option>CAP</option><option>DIO</option><option>TRA</option>
+        <option value="NADA">NADA (zócalo vacío / tapado)</option></select></label>
+    <label>Fotos por ráfaga
+      <input id="ds-rafaga" type="number" min="1" max="50" value="10"></label>
+    <label>Pausa entre fotos (s)
+      <input id="ds-pausa" type="number" min="0.3" max="5" step="0.1" value="1.0"></label>
+    <button id="b-foto" class="primario">Tomar 1 foto</button>
+    <button id="b-rafaga">Ráfaga</button>
+    <button id="b-parar-rafaga" hidden>Detener</button>
+  </div>
+  <p class="ayuda">Entre foto y foto gire o desplace un poco la pieza. Use <b>varias piezas distintas</b> por clase, con la misma cabina y luz con que va a inspeccionar. Meta: 150–250 por clase; NADA es opcional (≈ 80 fotos) y ayuda a que la cámara diga «no veo pieza».</p>
+
+  <div class="grid-2">
+    <article class="tarjeta">
+      <h2>Fotos por clase <small>(meta 150)</small></h2>
+      <div id="ds-barras" class="barras"></div>
+    </article>
+    <article class="tarjeta">
+      <h2>Últimas fotos de <span id="ds-titulo">RES</span></h2>
+      <p class="ayuda">Pulse una foto para descartarla (se mueve a <code>dataset/_descartadas</code>, no se borra).</p>
+      <div id="ds-galeria" class="galeria"></div>
+    </article>
+  </div>
+</section>
+
+<!-- ======================= ENTRENAMIENTO ======================= -->
+<section id="p-entrenamiento" class="panel">
+  <div class="fila-controles">
+    <label>Épocas
+      <input id="en-epocas" type="number" min="5" max="200" value="60"></label>
+    <button id="b-entrenar" class="primario">Entrenar CNN</button>
+    <button id="b-detener" hidden>Detener</button>
+    <div class="progreso crece" aria-label="Progreso del entrenamiento"><div id="en-barra"></div><span id="en-texto">Listo para entrenar</span></div>
+  </div>
+  <p class="ayuda">Corre en segundo plano con prioridad baja y 2 núcleos (la PC sigue usable). Al terminar escribe <code id="en-salida">modelo_cnn.h</code>; luego cárguelo en la ESP32-CAM desde el Arduino IDE.</p>
+
+  <div class="tiles tiles-5">
+    <div class="tile"><span class="et">Exactitud int8 (prueba)</span><span id="k-acc" class="val">—</span><span id="k-acc-n" class="sub"></span></div>
+    <div class="tile"><span class="et">Exactitud si Pmax ≥ 0.80</span><span id="k-acc80" class="val">—</span><span id="k-cob80" class="sub"></span></div>
+    <div class="tile"><span class="et">Calibración (ECE)</span><span id="k-ece" class="val">—</span><span id="k-T" class="sub"></span></div>
+    <div class="tile"><span class="et">Imágenes</span><span id="k-n" class="val">—</span></div>
+    <div class="tile"><span class="et">Modelo</span><span id="k-kb" class="val">—</span><span id="k-par" class="sub"></span></div>
+  </div>
+
+  <div class="grid-2">
+    <article class="tarjeta">
+      <h2>Curva de aprendizaje <small>(exactitud por época)</small></h2>
+      <div class="leyenda"><span><i class="k s1"></i>Entrenamiento</span><span><i class="k s2"></i>Validación</span></div>
+      <div id="curva" class="grafico"></div>
+    </article>
+    <article class="tarjeta">
+      <h2>Matriz de confusión de la CNN int8 <small>(conjunto de prueba)</small></h2>
+      <div id="mat-cnn" class="matriz"></div>
+    </article>
+  </div>
+
+  <article class="tarjeta">
+    <h2>Registro</h2>
+    <pre id="en-log" class="consola"></pre>
+  </article>
+</section>
+
+<!-- ======================= DIAGNOSTICO ======================= -->
+<section id="p-diagnostico" class="panel">
+  <div class="grid-2">
+    <article class="tarjeta">
+      <h2>Conexiones USB</h2>
+      <div class="conexion">
+        <span class="rol">Arduino Uno</span>
+        <select id="sel-arduino"></select>
+        <button data-conectar="arduino">Conectar</button>
+        <button data-desconectar="arduino">Desconectar</button>
+      </div>
+      <div class="conexion">
+        <span class="rol">ESP32-CAM</span>
+        <select id="sel-camara"></select>
+        <button data-conectar="camara">Conectar</button>
+        <button data-desconectar="camara">Desconectar</button>
+      </div>
+      <button id="b-puertos">Actualizar puertos</button>
+      <p class="ayuda">Cierre el Monitor Serie del Arduino IDE: un puerto COM solo puede usarlo un programa a la vez.</p>
+      <h3>Comandos del Arduino</h3>
+      <div class="botonera">
+        <button data-cmd="d">d · Diagnóstico</button>
+        <button data-cmd="e">e · Solo eléctrico</button>
+        <button data-cmd="v">v · Solo visión</button>
+        <button data-cmd="h">h · Ayuda</button>
+      </div>
+    </article>
+
+    <article class="tarjeta">
+      <h2>Probar la CNN de la cámara</h2>
+      <p class="ayuda">Coloque una pieza y pulse: la ESP32-CAM clasifica 3 cuadros y devuelve la probabilidad de cada clase.</p>
+      <button id="b-predecir" class="primario">Clasificar lo que ve la cámara</button>
+      <div id="pred-barras" class="barras"></div>
+      <p id="pred-ms" class="ayuda"></p>
+    </article>
+  </div>
+
+  <article class="tarjeta">
+    <h2>Consola serie <small>(Arduino)</small></h2>
+    <pre id="consola" class="consola"></pre>
+  </article>
+</section>
+</main>
+
+<div id="aviso" class="aviso" role="status" hidden></div>
+<div id="tip" class="tip" hidden></div>
+</body>
+</html>

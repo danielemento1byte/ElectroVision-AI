@@ -1,0 +1,18 @@
+# Datos personales y resultados locales (no se suben)
+dataset/
+dataset_demo/
+resultados_entrenamiento/
+resultados_demo/
+pruebas_*.csv
+
+# Python
+__pycache__/
+*.pyc
+
+# Node (banco de pruebas opcional)
+node_modules/
+
+# Compilados
+build/
+*.hex
+*.bin

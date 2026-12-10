@@ -1,0 +1,7 @@
+{
+  "name": "electrovision-banco-pruebas",
+  "version": "1.0.0",
+  "description": "Ejecuta el .hex real del Arduino Uno en un emulador AVR con el circuito del zocalo simulado",
+  "private": true,
+  "dependencies": { "avr8js": "^0.21.1" }
+}

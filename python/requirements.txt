@@ -1,0 +1,5 @@
+# ElectroVision AI - dependencias de la PC (no requiere TensorFlow)
+pyserial>=3.5
+pillow>=10.3        # 10.3 corrige CVE-2024-28219
+numpy>=1.24
+matplotlib>=3.7
