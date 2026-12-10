@@ -65,7 +65,7 @@ Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporal
 1. Instalar los programas (Parte 3) y cargar el programa del Arduino con la cámara desactivada, `USAR_CAMARA 0` (Parte 7). **Pruebe el zócalo con piezas antes de seguir.**
 2. Conectar la cámara con sus 3 cables (Parte 8) y cargar su programa (Parte 10).
 3. Tomar fotos de sus piezas y entrenar las dos IAs (Parte 12): tipo de pieza (RES, TRA, DIO, NADA) y bandas de sus resistencias azules.
-4. Cargar los modelos, volver al modo USO y poner `USAR_CAMARA 1` (Partes 11 y 12.5).
+4. Cargar los modelos, volver al modo USO y poner `USAR_CAMARA 1` (Partes 11 y 12.6).
 5. Ensayar la demostración (Parte 13).
 
 > **Plan B:** si la cámara no queda lista a tiempo, deje `USAR_CAMARA 0`. El inspector funciona completo con el circuito; la OLED muestra «Cam: --».
@@ -556,7 +556,32 @@ Pestaña **2 · Fotos**, tarjeta **IA 2**:
 
 > **Límite honesto de la IA 2:** una banda **azul** (cifra 6) sobre un cuerpo **azul** casi no se distingue. Si la cámara cuenta menos bandas de las que deberían ser, **descarta la lectura** y decide el circuito (no inventa un valor). Lo mismo si duda: solo usa la lectura si al menos 2 de 3 cuadros dan el mismo valor.
 
-### 12.4 Entrenar
+### 12.4 Almacén: sumar fotos del celular o de repositorios
+Además de las fotos de la ESP32-CAM puede sumar fotos de otras fuentes. Pestaña **2 · Fotos**, tarjeta **ALMACÉN**:
+1. Ponga las fotos en una carpeta de su PC:
+   - **IA 1 (tipo de pieza):** una subcarpeta por tipo, con nombres en español o inglés: `resistor`, `capacitor`, `diode`, `led`, `transistor` (así vienen también las descargas «carpetas por clase» de los repositorios). O todas juntas y elija la clase.
+   - **IA 2 (bandas):** fotos de **una** resistencia **horizontal y centrada**, sobre fondo claro. El valor va en el nombre del archivo: `4k7_01.jpg`, `10k_1pct_5b.jpg`, `220R_5pct_4b.jpg`. Si no lo pone, se asume 1 % y 5 bandas (sus resistencias azules), o escriba el valor en la casilla.
+2. En el Explorador de Windows: clic derecho sobre la carpeta → **Copiar como ruta**, y péguela en **Carpeta**.
+3. Elija el **Origen**. Si es **repositorio**, anote la página y la **licencia** (por ejemplo CC BY 4.0): quedan guardadas en `manifiesto.csv`.
+4. Pulse **Importar fotos**. El programa:
+   - las recorta y convierte al formato de la ESP32-CAM (gris 96×96 para la IA 1; color 160×120 para la IA 2, con su propia línea de lectura);
+   - no repite una foto que ya estaba (compara su huella);
+   - las guarda con nombre `ext_...` para distinguirlas.
+5. **Ver resumen** muestra cuántas fotos hay por clase y de qué origen. **Hacer respaldo .zip** guarda todo en `python\respaldo_fotos_FECHA.zip`: cópielo a su Drive o USB (también sirve para compartirlo).
+
+**Repositorios útiles** (se descargan **a mano**, con su propia cuenta gratuita, y respetando su licencia):
+
+| Repositorio | Qué tiene | Para |
+|---|---|---|
+| Roboflow Universe: *Metal Film Leaded Resistor Color Bands* | resistencias de película metálica (azules) con bandas etiquetadas | IA 2 (exporte en formato de carpetas o recorte una resistencia por foto) |
+| Roboflow Universe: *Resistor Color Bands* (≈ 386 imágenes) | resistencias con bandas | IA 2 |
+| ElectroCom61 (artículo 2025, código en GitHub) | 61 tipos de componentes, 2121 fotos | IA 1 |
+
+> **Importante:** las fotos de otras cámaras ayudan a que la IA aprenda colores y formas, pero **no reemplazan** las de su ESP32-CAM. Por eso el entrenamiento usa las fotos externas **solo para aprender**, y mide la exactitud **solo con fotos de la cámara**. Si no hay fotos de la cámara de alguna clase, el programa lo avisa. En el informe, cite el repositorio y su licencia.
+
+*(Por consola: `python almacen_fotos.py resumen`, `importar CARPETA --clase auto --origen repositorio --licencia "CC BY 4.0"`, `importar-bandas CARPETA`, `empaquetar`, `verificar`.)*
+
+### 12.5 Entrenar
 Pestaña **3 · Entrenar IA**:
 1. **IA 1 → Entrenar CNN.** Tarda unos 8 minutos con 1000 fotos. Al final muestra la exactitud con fotos que **no** usó para aprender, la matriz de confusión y escribe solo `firmware\ElectroVision_ESP32CAM\modelo_cnn.h`.
 2. **IA 2 → Entrenar lector de bandas.** Tarda segundos. Muestra en cuántas fotos encontró las bandas y cuántos valores acertó dejando cada foto fuera (validación honesta). Escribe `modelo_colores.h`.
@@ -565,7 +590,7 @@ Pestaña **3 · Entrenar IA**:
 
 *(Por consola, sin panel: `python entrenar_modelo.py` y `python entrenar_colores.py`, dentro de la carpeta `python`.)*
 
-### 12.5 Cargar las dos IAs en la ESP32-CAM
+### 12.6 Cargar las dos IAs en la ESP32-CAM
 Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). El programa incluye solo los dos archivos que generó el entrenamiento. En el Monitor Serie debe aparecer:
 ```
 [OK] Autoprueba CNN: salida identica a la de Python | inferencia ... ms
@@ -573,7 +598,7 @@ Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). El pr
 ```
 Prueba rápida, todavía en el Monitor Serie (115200): ponga una resistencia y escriba `b`. Debe responder con sus colores y su valor, por ejemplo `BANDAS 5 bandas: marron negro negro rojo marron -> 1e+04 ohm +-1% (conf 1.00)`. Si dice «no se pudo leer», revise que la resistencia esté sobre la línea verde, con la tolerancia hacia T3.
 
-### 12.6 Inspeccionar (modo USO)
+### 12.7 Inspeccionar (modo USO)
 1. ⛔ Desenchufe y ponga el **modo USO** (sin cables magenta). 🔌 Enchufe.
 2. Abra el panel. En **4 · Conexión** conecte **Arduino Uno** con su COM.
 3. Pestaña **1 · Inspección**: elija el modo (**Comparación**, **Físico** o **Visión**) con los botones grandes, o con el botón físico.

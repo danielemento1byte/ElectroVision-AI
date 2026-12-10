@@ -559,7 +559,9 @@ function bandasInfo(info) {
     });
     return b;
   }));
-  if (!fotoColor && info.ultimas.length) cargarFotoColor(info.ultimas[0]);
+  // el lienzo calibra la linea de la ESP32-CAM: usa una foto de la camara, no una importada
+  const deCamara = info.ultimas.find((n) => !n.startsWith("ext_"));
+  if (!fotoColor && deCamara) cargarFotoColor(deCamara);
   const m = info.metricas;
   $("#kc-fotos").textContent = m ? `${m.fotos_utiles}/${m.fotos}` : "—";
   $("#kc-cob").textContent = m ? pct(m.cobertura, 0) : "—";
@@ -620,6 +622,35 @@ $("#b-entrenar-colores").addEventListener("click", (ev) => conBoton(ev.target, a
   $("#bc-log").textContent = d.log; bandasInfo(d.info);
   aviso(d.ok ? "Lector de bandas entrenado: cargue el programa en la ESP32-CAM" : "El entrenamiento del lector de bandas falló (vea el registro)", !d.ok);
 }));
+
+// ----------------------------------------------------------------- almacen de fotos
+const alIa = $("#al-ia"), alOrigen = $("#al-origen");
+function alVista() {
+  $("#al-clase-l").hidden = alIa.value !== "IA1";
+  $("#al-valor-l").hidden = alIa.value !== "IA2";
+  $("#al-repo").hidden = alOrigen.value !== "repositorio";
+}
+alIa.addEventListener("change", alVista); alOrigen.addEventListener("change", alVista); alVista();
+async function almacen(accion, datos = {}) {
+  $("#al-log").textContent = "Trabajando…";
+  const d = await api("/api/almacen", { accion, ...datos });
+  $("#al-log").textContent = d.log || "(sin salida)";
+  if (!d.ok) aviso("La operación falló: vea el registro", true);
+  return d;
+}
+$("#b-importar").addEventListener("click", (ev) => conBoton(ev.target, async () => {
+  const carpeta = $("#al-carpeta").value.trim();
+  if (!carpeta) throw new Error("Pegue la ruta de la carpeta con las fotos");
+  if (alOrigen.value === "repositorio" && !$("#al-licencia").value.trim())
+    throw new Error("Anote la licencia del repositorio (por ejemplo CC BY 4.0)");
+  const d = await almacen("importar", { carpeta, ia: alIa.value, clase: $("#al-clase").value, origen: alOrigen.value,
+    valor: $("#al-valor").value, tol: alIa.value === "IA2" ? 1 : undefined,
+    fuente: $("#al-fuente").value, licencia: $("#al-licencia").value });
+  if (d.ok) { aviso("Fotos importadas"); const e = await api("/api/estado"); dataset(e.dataset); bandasInfo(e.bandas); }
+}));
+$("#b-al-resumen").addEventListener("click", (ev) => conBoton(ev.target, () => almacen("resumen")));
+$("#b-al-verificar").addEventListener("click", (ev) => conBoton(ev.target, () => almacen("verificar")));
+$("#b-al-respaldo").addEventListener("click", (ev) => conBoton(ev.target, () => almacen("empaquetar")));
 
 // ----------------------------------------------------------------- entrenamiento
 function metricas(m) {

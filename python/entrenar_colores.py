@@ -234,7 +234,7 @@ def entrenar():
             esperado = colores_de(et["valor"], et.get("tol", 5), et.get("bandas", 4))
         except (ValueError, KeyError) as e:
             omitidas.append((nombre, str(e))); continue
-        bandas = segmentar(perfil(img, linea))
+        bandas = segmentar(perfil(img, et.get("linea", linea)))   # fotos externas: linea propia
         if bandas is None or len(bandas) != len(esperado):
             omitidas.append((nombre, f"se ven {0 if bandas is None else len(bandas)} bandas, se esperaban {len(esperado)}"))
             fotos.append((nombre, img, et, None)); continue
@@ -252,12 +252,16 @@ def entrenar():
     print(f"3) {len(y)} muestras de color: " + ", ".join(f"{NOMBRES[c]} {int((y == c).sum())}" for c in range(12) if (y == c).any()))
 
     # Validacion dejando una foto fuera (lectura completa del valor)
+    # (solo con fotos de la ESP32-CAM si las hay: las externas solo entrenan)
     aciertos, leidas, total, conf_ok = 0, 0, 0, []
+    hay_cam = any(et.get("origen", "camara") == "camara" for _, _, et, _ in utiles)
     for i, (nombre, img, et, _) in enumerate(utiles):
+        if hay_cam and et.get("origen", "camara") != "camara":
+            continue
         m = origen != i
         if m.sum() < 3:
             continue
-        r, conf, _ = leer(img, linea, X[m], y[m])
+        r, conf, _ = leer(img, et.get("linea", linea), X[m], y[m])
         total += 1
         if r and conf >= 0.66:
             leidas += 1
@@ -280,7 +284,10 @@ def entrenar():
     sinteticas = any(et.get("sintetico") for _, _, et, _ in fotos)
     (RESULTADOS / "metricas_colores.json").write_text(json.dumps({
         "fotos": len(fotos), "fotos_utiles": len(utiles), "muestras": len(elegidas),
-        "cobertura": cobertura, "exactitud_valor": exact, "sinteticas": sinteticas}, indent=1))
+        "cobertura": cobertura, "exactitud_valor": exact, "sinteticas": sinteticas,
+        "evaluado_con": "camara" if hay_cam else "externas"}, indent=1))
+    if not hay_cam:
+        print("   AVISO: no hay fotos de la ESP32-CAM; la validacion uso fotos externas y no representa a la camara real.")
     if sinteticas:
         print("   AVISO: el dataset es SINTETICO; estas metricas NO son resultados reales.")
     print(f"5) Escrito {SALIDA_H}")

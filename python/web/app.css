@@ -244,3 +244,4 @@ details.manual { margin-top: 10px; border-top: 1px dashed var(--eje); padding-to
   .barra, .pestanas, main { padding-left: 14px; padding-right: 14px; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+.ia.ia3 { background: var(--placa-3); }

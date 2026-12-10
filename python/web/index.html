@@ -221,6 +221,35 @@
       </div>
     </div>
   </article>
+
+  <article class="tarjeta">
+    <h2><span class="ia ia3">ALMACÉN</span> Fotos del celular o de repositorios <small>se guardan con su origen y licencia</small></h2>
+    <ol class="pasos">
+      <li>Ponga las fotos en una carpeta. <b>IA 1:</b> una subcarpeta por tipo (<code>resistor</code>, <code>capacitor</code>, <code>diode</code>, <code>led</code>, <code>transistor</code>) o elija la clase. <b>IA 2:</b> resistencias <b>horizontales y centradas</b>, con el valor en el nombre (<code>4k7_01.jpg</code>, <code>10k_1pct_5b.jpg</code>) o escrito abajo.</li>
+      <li>Copie la ruta de la carpeta (en el Explorador: clic derecho → <i>Copiar como ruta</i>) y péguela.</li>
+      <li>Si vienen de un repositorio (Roboflow, Hugging Face, Kaggle…), anote la página y la licencia: quedan registradas.</li>
+    </ol>
+    <div class="fila-controles">
+      <label class="crece">Carpeta <input id="al-carpeta" placeholder="C:\Users\...\Fotos\resistencias"></label>
+      <label>Para <select id="al-ia"><option value="IA1">IA 1 · tipo de pieza</option><option value="IA2">IA 2 · bandas</option></select></label>
+      <label id="al-clase-l">Clase <select id="al-clase"><option value="auto">auto (por subcarpeta)</option>
+        <option>RES</option><option>CAP</option><option>DIO</option><option>TRA</option><option>NADA</option></select></label>
+      <label id="al-valor-l" hidden>Valor (si no va en el nombre) <input id="al-valor" placeholder="4.7k" style="width:110px"></label>
+      <label>Origen <select id="al-origen"><option value="celular">celular</option><option value="repositorio">repositorio</option></select></label>
+    </div>
+    <div class="fila-controles" id="al-repo" hidden>
+      <label class="crece">Página del repositorio <input id="al-fuente" placeholder="https://universe.roboflow.com/..."></label>
+      <label>Licencia <input id="al-licencia" placeholder="CC BY 4.0" style="width:150px"></label>
+    </div>
+    <div class="botonera" style="margin-top:10px">
+      <button class="primario" id="b-importar">Importar fotos</button>
+      <button id="b-al-resumen">Ver resumen</button>
+      <button id="b-al-verificar">Buscar duplicadas</button>
+      <button id="b-al-respaldo">Hacer respaldo .zip</button>
+    </div>
+    <p class="ayuda">Las fotos externas se convierten al formato de la ESP32-CAM y solo se usan para <b>entrenar</b>: la exactitud se mide siempre con fotos de la cámara, que es la que se usa en el prototipo.</p>
+    <pre id="al-log" class="consola corta">Sin operaciones todavía.</pre>
+  </article>
 </section>
 
 <!-- ======================= ENTRENAMIENTO ======================= -->

@@ -68,24 +68,31 @@ def cargar_dataset(raiz: pathlib.Path):
     if len(presentes) < 2:
         raise SystemExit(f"[ERROR] Se necesitan al menos 2 clases con {MIN_FOTOS}+ fotos en {raiz}")
     CLASES = presentes + ([CLASE_RECHAZO] if imagenes_de(raiz / CLASE_RECHAZO) else [])
-    X, y = [], []
+    X, y, externa = [], [], []
     for i, c in enumerate(CLASES):
         rutas = imagenes_de(raiz / c)
         for p in rutas:
+            externa.append(p.name.startswith("ext_"))   # celular o repositorio (almacen_fotos.py)
             im = Image.open(p).convert("L")
             if im.size != (IMG, IMG):
                 im = im.resize((IMG, IMG), Image.BILINEAR)
             X.append(np.asarray(im, dtype=np.uint8))
             y.append(i)
-        print(f"   {c}: {len(rutas)} imagenes")
-    return np.stack(X), np.array(y, dtype=np.int64)
+        n_ext = sum(p.name.startswith("ext_") for p in rutas)
+        print(f"   {c}: {len(rutas)} imagenes" + (f" ({n_ext} externas: solo para entrenar)" if n_ext else ""))
+    return np.stack(X), np.array(y, dtype=np.int64), np.array(externa, dtype=bool)
 
 
-def dividir(y, f_val=0.15, f_test=0.15, semilla=42):
+def dividir(y, f_val=0.15, f_test=0.15, semilla=42, externa=None):
+    """Validacion y prueba solo con fotos de la ESP32-CAM: las externas (celular,
+    repositorio) van siempre a entrenamiento, porque la camara final es otra."""
     rng = np.random.default_rng(semilla)
-    tr, va, te = [], [], []
+    externa = np.zeros(len(y), bool) if externa is None else externa
+    tr, va, te = list(np.flatnonzero(externa)), [], []
     for c in np.unique(y):
-        idx = rng.permutation(np.where(y == c)[0])
+        idx = rng.permutation(np.where((y == c) & ~externa)[0])
+        if len(idx) == 0:
+            continue
         n_te = max(1, int(round(len(idx) * f_test)))
         n_va = max(1, int(round(len(idx) * f_val)))
         te += list(idx[:n_te]); va += list(idx[n_te:n_te + n_va]); tr += list(idx[n_te + n_va:])
@@ -461,8 +468,11 @@ def main():
     out = pathlib.Path(args.resultados); out.mkdir(parents=True, exist_ok=True)
 
     print("1) Cargando imagenes")
-    X, y = cargar_dataset(pathlib.Path(args.datos))
-    tr, va, te = dividir(y, semilla=args.semilla)
+    X, y, externa = cargar_dataset(pathlib.Path(args.datos))
+    tr, va, te = dividir(y, semilla=args.semilla, externa=externa)
+    sin_cam = [c for i, c in enumerate(CLASES) if not ((y == i) & ~externa).any()]
+    if sin_cam:
+        print(f"   [AVISO] {', '.join(sin_cam)} no tiene fotos de la ESP32-CAM: no se puede medir su exactitud real")
     pocos = [c for i, c in enumerate(CLASES) if (y == i).sum() < 100]
     if pocos:
         print(f"   [AVISO] menos de 100 fotos en {', '.join(pocos)}: las metricas seran poco confiables (meta 150-250)")

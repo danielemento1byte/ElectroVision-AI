@@ -18,3 +18,4 @@ node_modules/
 build/
 *.hex
 *.bin
+respaldo_fotos_*.zip

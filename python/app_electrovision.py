@@ -429,7 +429,7 @@ class App:
                 "metricas": json.loads(m.read_text(encoding="utf-8")) if m.exists() else None}
 
     def descartar_banda(self, nombre):
-        if not re.fullmatch(r"R_\d{4}\.png", nombre):
+        if not re.fullmatch(r"(R_\d{4}|ext_[a-z]+_[0-9a-f]{10})\.png", nombre):
             raise ValueError("nombre no valido")
         et = self._etiquetas_bandas()
         et.pop(nombre, None)
@@ -450,6 +450,43 @@ class App:
         info = self.info_bandas()
         BUS.publicar("bandas", info=info)
         return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-4000:], "info": info}
+
+    # ---------------------------------------------------------------- almacen de fotos
+    def almacen(self, accion, d=None):
+        """Importa fotos de una carpeta (celular o repositorio), hace respaldo o resumen (almacen_fotos.py)."""
+        import os
+        d = d or {}
+        cmd = [sys.executable, "-u", str(AQUI / "almacen_fotos.py")] + (["--demo"] if self.demo else [])
+        if accion == "importar":
+            carpeta = pathlib.Path(str(d.get("carpeta", "")).strip().strip('"'))
+            if not carpeta.is_dir():
+                raise ValueError(f"No existe la carpeta: {carpeta}")
+            origen = d.get("origen", "celular")
+            if origen not in ("celular", "repositorio"):
+                raise ValueError("origen no valido")
+            extra = ["--origen", origen, "--fuente", str(d.get("fuente", ""))[:200], "--licencia", str(d.get("licencia", ""))[:60]]
+            if d.get("ia") == "IA2":
+                cmd += ["importar-bandas", str(carpeta)] + extra
+                if str(d.get("valor", "")).strip():
+                    cmd += ["--valor", str(d["valor"]).strip()[:12]]
+                if d.get("tol"):
+                    cmd += ["--tol", str(float(d["tol"]))]
+            else:
+                clase = d.get("clase", "auto")
+                if clase not in CLASES_DATASET + ["auto"]:
+                    raise ValueError("clase no valida")
+                cmd += ["importar", str(carpeta), "--clase", clase] + extra
+        elif accion in ("resumen", "empaquetar", "verificar"):
+            cmd.append(accion)
+        else:
+            raise ValueError("accion no valida")
+        r = subprocess.run(cmd, cwd=AQUI, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"), timeout=900,
+                           creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        if accion == "importar":
+            BUS.publicar("dataset", info=self.info_dataset())
+            BUS.publicar("bandas", info=self.info_bandas())
+        return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-4000:]}
 
     # ---------------------------------------------------------------- camara
     def foto(self, clase):
@@ -645,7 +682,7 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._archivo(APP._ruta_dataset(q["clase"][0], q["nombre"][0]))
             if u.path == "/api/foto-color":
                 nombre = q.get("nombre", [""])[0]
-                if not re.fullmatch(r"R_\d{4}\.png", nombre):
+                if not re.fullmatch(r"(R_\d{4}|ext_[a-z]+_[0-9a-f]{10})\.png", nombre):
                     raise ValueError("nombre no valido")
                 return self._archivo(APP.bandas / nombre)
             if u.path == "/api/resultado-imagen":       # curvas / matriz de entrenamiento
@@ -705,6 +742,8 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == "/api/descartar-banda":
                 APP.descartar_banda(d.get("nombre", ""))
                 return self._json({"ok": True, "bandas": APP.info_bandas()})
+            if ruta == "/api/almacen":
+                return self._json(APP.almacen(d.get("accion", ""), d))
             if ruta == "/api/entrenar-colores":
                 return self._json(APP.entrenar_colores())
             if ruta == "/api/descartar":
