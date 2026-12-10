@@ -1,310 +1,477 @@
-# Guía de instalación paso a paso (desde cero)
+# Guía de instalación y armado, paso a paso (desde cero)
 
-Esta guía es para quien **nunca usó Arduino, ESP32-CAM ni Python**. Siga las etapas en orden, sin saltarse ninguna. Cada etapa termina con una prueba: no pase a la siguiente hasta que esa prueba salga bien.
+Esta guía es para quien **nunca usó Arduino, ESP32-CAM, protoboard ni Python**. Explica **qué cable va en qué agujero**, **cuándo enchufar y desenchufar** cada placa, y cómo comprobar que cada paso salió bien.
 
-**Tiempo estimado:** 2 a 3 horas la primera vez, sin contar la toma de fotos.
+Cómo leerla:
+- Haga las partes **en orden**. Cada una termina con una **✅ Prueba**: no siga hasta que salga bien.
+- 🔌 **ENCHUFAR** = conectar el cable USB a la PC. ⛔ **DESENCHUFAR** = quitarlo.
+- **Regla de oro:** los cables y las piezas se ponen y se quitan **siempre con todo desenchufado**.
 
-| Etapa | Qué se hace | ¿Necesita el hardware? |
+| Parte | Qué se hace | ¿Hardware? | Tiempo |
+|---|---|---|---|
+| [1](#parte-1-lo-que-necesita) | Revisar los materiales | sí | 10 min |
+| [2](#parte-2-conceptos-básicos-lea-esto-primero) | Aprender a leer la protoboard, los pines y las resistencias | no | 15 min |
+| [3](#parte-3-instalar-los-programas-en-la-pc) | Instalar Python y el Arduino IDE | no | 30 min |
+| [4](#parte-4-probar-el-panel-sin-hardware) | Probar el panel en modo demo | no | 5 min |
+| [5](#parte-5-primer-contacto-con-el-arduino) | Cargar el primer programa al Arduino | Arduino solo | 10 min |
+| [6](#parte-6-armar-el-circuito-del-arduino) | Armar el circuito del Arduino (6 pasos con dibujos) | sí | 60 min |
+| [7](#parte-7-cargar-el-programa-del-arduino-y-probarlo) | Cargar el programa del Arduino y medir piezas | sí | 15 min |
+| [8](#parte-8-montar-y-conectar-la-esp32-cam) | Montar y cablear la ESP32-CAM | sí | 30 min |
+| [9](#parte-9-los-3-modos-de-cableado) | Entender los 3 modos (PROGRAMAR, FOTOS, USO) | — | 5 min |
+| [10](#parte-10-cargar-el-programa-de-la-esp32-cam) | Cargar el programa de la ESP32-CAM | sí | 20 min |
+| [11](#parte-11-unir-todo-y-comprobar) | Unir todo y comprobar | sí | 10 min |
+| [12](#parte-12-tomar-fotos-entrenar-e-inspeccionar) | Tomar fotos, entrenar e inspeccionar | sí | 2-3 h |
+
+> Esta guía también está en PDF para imprimir: [INSTALACION.pdf](docs/INSTALACION.pdf).
+
+---
+
+## Parte 1: lo que necesita
+
+| Cant. | Pieza | Cómo reconocerla |
 |---|---|---|
-| 0 | Conocer las piezas | Sí (para mirarlas) |
-| 1 | Descargar el proyecto | No |
-| 2 | Instalar Python | No |
-| 3 | Instalar el Arduino IDE | No |
-| 4 | Probar el panel en modo demo | No |
-| 5 | Primera prueba del Arduino (LED que parpadea) | Arduino |
-| 6 | Armar el circuito del Arduino | Arduino + componentes |
-| 7 | Cargar el programa del Arduino | Arduino |
-| 8 | Cargar el programa de la ESP32-CAM | ESP32-CAM |
-| 9 | Conectar la ESP32-CAM con el Arduino | Todo |
-| 10 | Usar el panel con el hardware real | Todo |
+| 1 | **Arduino Uno** + su cable USB (USB-A a USB-B, el de impresora) | placa azul con conector USB grande |
+| 1 | **ESP32-CAM** (AI-Thinker) | placa pequeña negra con una cámara unida por un cable plano |
+| 1 | **Protoboard grande** (830 agujeros, 63 columnas) | tablero blanco con agujeros, números 1-63 y letras a-j |
+| 1 | **Pantalla OLED** I2C 128×64 | pantallita con 4 pines: GND, VCC, SCL, SDA |
+| 1 | **Servo SG90** | motorcito azul con cable de 3 colores |
+| 1 | **Buzzer activo** | cilindro negro con una pata más larga |
+| 1 | **Pulsador** (botón de 4 patas) | cuadradito con un botón redondo |
+| 4 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
+| 3 | Resistencia **470 kΩ** (o **1 MΩ** si su kit no trae 470 kΩ) | ver colores en la Parte 2 |
+| 1 | Resistencia **2 kΩ** (o 1 kΩ más; vea el Paso 7) | ver colores en la Parte 2 |
+| 1 | Capacitor electrolítico **470 µF** (o 100 µF) | cilindro con una franja blanca (−) |
+| ~25 | Cables **macho-macho** | puntas de metal en ambos extremos |
+| ~10 | Cables **hembra-macho** | un extremo con hueco (se enchufa en un pin), otro con punta |
+| — | Para el soporte de la cámara: cartón grueso o una regla, cinta adhesiva | |
+| — | Piezas para probar: resistencias, diodos (1N4007), LED, capacitores, transistores (2N2222) | |
+
+**No necesita** la base ESP32-CAM-MB (si la tiene, sirve como atajo; vea la Parte 10).
 
 ---
 
-## Etapa 0: conocer las piezas
+## Parte 2: conceptos básicos (lea esto primero)
 
-- **Arduino Uno:** placa azul con un conector USB grande (tipo B, el de las impresoras) y filas de agujeros negros a los lados llamadas **pines**. Cada pin tiene un nombre impreso al lado: `A0`, `D4` (a veces solo `4`), `5V`, `GND`, etc. Es el "cerebro" que mide los componentes y mueve el servo.
-- **ESP32-CAM:** placa pequeña con una cámara diminuta conectada por un cable plano. Es la que "ve" el componente.
-- **Base ESP32-CAM-MB:** placa con un conector micro-USB sobre la que se encaja la ESP32-CAM. Sirve para conectarla a la PC. Si su kit no la trae, vea la Etapa 8, opción B.
-- **Protoboard:** tablero blanco con agujeros. Los agujeros de una misma **columna corta de 5** están conectados entre sí por dentro; las dos filas largas de los bordes (marcadas `+` y `−`) también están conectadas a lo largo.
-- **Cables jumper:** cables con puntas para enchufar en los pines y en la protoboard.
-- **OLED:** pantallita con 4 pines: `GND`, `VCC`, `SCL`, `SDA`.
-- **Servo SG90:** motorcito azul con 3 cables: marrón (GND), rojo (5V), naranja (señal).
-- **Buzzer:** pieza redonda negra que pita. Tiene una pata más larga (`+`).
+### 2.1 La protoboard
 
-> **Regla de oro:** haga las conexiones **con todo desenchufado** del USB. Enchufe solo cuando termine y haya revisado.
+![Protoboard](docs/img/00_protoboard.png)
+
+- Cada agujero tiene un nombre: **letra de la fila + número de la columna**. Por ejemplo, **e24** es la fila *e*, columna *24*. Los números están impresos en la protoboard.
+- Los 5 agujeros de una columna de la mitad de arriba (**a, b, c, d, e**) están unidos por dentro. Lo mismo los 5 de abajo (**f, g, h, i, j**). Las dos mitades están separadas por el **canal** del centro.
+- Las filas largas de los bordes (**rieles**) están unidas a lo largo. En esta guía se usan **solo los rieles de abajo**: el **rojo (+)** llevará 5 V y el **azul (−)** será GND (tierra).
+- Si en su protoboard la línea roja o azul está **cortada a la mitad**, los rieles están divididos: una las dos mitades con un cable corto (rojo con rojo, azul con azul).
+
+### 2.2 Los pines del Arduino Uno
+
+![Pines del Arduino](docs/img/00_arduino_pines.png)
+
+- **Conector de arriba** (DIGITAL): pines **0 a 13**. En la placa a veces dice `~3`, `~5`… (el `~` no importa).
+- **Conector de abajo**: **5V**, **GND**, **RESET** y los analógicos **A0 a A5**.
+- Un cable macho-macho entra en el agujero negro del conector, al lado del nombre impreso.
+
+### 2.3 Los pines de la ESP32-CAM
+
+![Pines de la ESP32-CAM](docs/img/00_esp32_pines.png)
+
+Los nombres están impresos en la placa, al lado de cada pin. A estos pines se conectan cables **hembra-macho**: el lado hembra en el pin de la ESP32-CAM.
+
+### 2.4 Cómo saber el valor de una resistencia
+
+Los kits traen resistencias de **4 bandas** o de **5 bandas**. Léalas con la banda dorada o marrón separada a la **derecha**:
+
+| Valor | 4 bandas | 5 bandas |
+|---|---|---|
+| **1 kΩ** | marrón · negro · rojo · dorado | marrón · negro · negro · marrón · marrón |
+| **2 kΩ** | rojo · negro · rojo · dorado | rojo · negro · negro · marrón · marrón |
+| **10 kΩ** (para probar) | marrón · negro · naranja · dorado | marrón · negro · negro · rojo · marrón |
+| **470 kΩ** | amarillo · violeta · amarillo · dorado | amarillo · violeta · negro · naranja · marrón |
+| **1 MΩ** | marrón · negro · verde · dorado | marrón · negro · negro · amarillo · marrón |
+
+Si duda, mídala con un multímetro (perilla en Ω) o busque la tira de papel del kit, que suele traer el valor escrito.
 
 ---
 
-## Etapa 1: descargar el proyecto
+## Parte 3: instalar los programas en la PC
 
-1. Abra en el navegador: **https://github.com/danielemento1byte/ElectroVision-AI**
-2. Pulse el botón verde **`<> Code`** y luego **Download ZIP**.
-3. Vaya a su carpeta **Descargas**, haga clic derecho sobre `ElectroVision-AI-main.zip` → **Extraer todo…** → **Extraer**.
-4. Mueva la carpeta extraída al **Escritorio** (así será fácil encontrarla). Debe ver dentro: `firmware`, `python`, `pruebas`, `INICIAR_PANEL.bat` y `README.md`.
+### 3.1 Descargar el proyecto
+1. Abra **https://github.com/danielemento1byte/ElectroVision-AI**
+2. Pulse el botón verde **`<> Code`** → **Download ZIP**.
+3. En **Descargas**, clic derecho en `ElectroVision-AI-main.zip` → **Extraer todo…** → **Extraer**.
+4. Mueva la carpeta extraída al **Escritorio**.
 
-**Prueba:** abra la carpeta y compruebe que están esos archivos.
+✅ **Prueba:** dentro de la carpeta ve `firmware`, `python`, `docs`, `INICIAR_PANEL.bat` y `README.md`.
 
----
-
-## Etapa 2: instalar Python
-
-Python es el lenguaje con el que funciona el panel de control y el entrenamiento.
-
-1. Entre a **https://www.python.org/downloads/** y pulse **Download Python 3.x** (cualquier versión 3.9 o más nueva).
-2. Abra el instalador descargado.
-3. **MUY IMPORTANTE:** en la primera pantalla, marque abajo la casilla **"Add python.exe to PATH"**. Si no la marca, nada de lo que sigue funcionará.
-4. Pulse **Install Now** y espere. Al final pulse **Close**.
-
-**Prueba:**
-1. Pulse la tecla **Windows**, escriba `powershell` y abra **Windows PowerShell**.
-2. Escriba lo siguiente y pulse **Enter**:
-   ```powershell
-   python --version
-   ```
-3. Debe responder algo como `Python 3.12.4`.
-   - Si dice *"no se reconoce como nombre de un cmdlet"* o abre la Microsoft Store: desinstale Python y vuelva a instalarlo **marcando la casilla del PATH**.
-
-**Instalar las librerías del proyecto** (solo una vez):
-1. Abra la carpeta del proyecto en el Explorador de archivos.
-2. Haga clic en la **barra de direcciones** de arriba, escriba `powershell` y pulse **Enter**. Se abre una ventana de PowerShell ya ubicada en esa carpeta.
-3. Escriba:
+### 3.2 Instalar Python
+1. Abra **https://www.python.org/downloads/** → **Download Python 3.x**.
+2. Ejecute el instalador. **En la primera pantalla marque la casilla "Add python.exe to PATH"** (abajo). Es el error más común: sin esa casilla nada funcionará.
+3. **Install Now** → espere → **Close**.
+4. Abra la carpeta del proyecto. Haga clic en la **barra de direcciones** (arriba, donde dice la ruta), escriba `powershell` y pulse **Enter**. Se abre una ventana azul ya ubicada en la carpeta.
+5. Escriba esto y pulse **Enter**:
    ```powershell
    python -m pip install -r python\requirements.txt
    ```
-4. Espere a que termine (descarga unos 50 MB). Al final debe decir `Successfully installed ...`.
+   Espere a que diga `Successfully installed …` (o `Requirement already satisfied`).
 
----
+✅ **Prueba:** en la misma ventana escriba `python --version` → debe responder `Python 3.…`.
 
-## Etapa 3: instalar el Arduino IDE
+### 3.3 Instalar el Arduino IDE
+1. Abra **https://www.arduino.cc/en/software** → **Windows Win 10 and newer, 64 bits** → **Just Download**.
+2. Instálelo con las opciones por defecto. Cuando pregunte si instalar **controladores (drivers)**, pulse **Instalar** siempre.
+3. Ábralo. Si el Firewall pregunta, pulse **Permitir**.
+4. *(Opcional)* Español: **File → Preferences → Language: Español** → **OK** y reinicie el IDE.
 
-El Arduino IDE es el programa que usa para enviar ("cargar") programas al Arduino y a la ESP32-CAM.
-
-1. Entre a **https://www.arduino.cc/en/software** y descargue **Arduino IDE 2.x** para **Windows** (opción *Win 10 and newer, 64 bits*). Si le pide donar, pulse **Just Download**.
-2. Instálelo con las opciones por defecto. Si Windows pregunta si desea instalar **controladores (drivers)**, responda **Instalar** a todos.
-3. Ábralo. La primera vez tarda un poco y puede pedir permiso al Firewall: pulse **Permitir**.
-
-### 3.1 Añadir las placas ESP32
-1. Menú **Archivo → Preferencias**.
-2. En **"URLs adicionales del Gestor de placas"** pegue:
+**Añadir las placas ESP32:**
+1. **Archivo → Preferencias**. En **"URLs adicionales del Gestor de placas"** pegue:
    ```
    https://espressif.github.io/arduino-esp32/package_esp32_index.json
    ```
-3. Pulse **OK**.
-4. En la barra de la izquierda pulse el ícono de la **placa** (Gestor de placas). Busque `esp32`.
-5. En **"esp32 by Espressif Systems"** pulse **INSTALAR**. Descarga varios cientos de MB; espere hasta que diga **INSTALLED**.
+   y pulse **OK**.
+2. En la barra izquierda, pulse el **segundo ícono** (una placa): es el **Gestor de placas**. Escriba `esp32`.
+3. En **"esp32 by Espressif Systems"** pulse **INSTALAR**. Tarda varios minutos.
 
-### 3.2 Instalar la librería de la pantalla
-1. En la barra de la izquierda pulse el ícono de los **libros** (Gestor de librerías).
-2. Busque `SSD1306Ascii`.
-3. Instale la de **Bill Greiman**.
+**Instalar la librería de la pantalla:**
+1. En la barra izquierda, pulse el **tercer ícono** (unos libros): **Gestor de librerías**.
+2. Escriba `SSD1306Ascii` e instale la de **Bill Greiman**.
 
-> Las librerías `Servo`, `Wire` y `SoftwareSerial` ya vienen incluidas. La ESP32-CAM no necesita ninguna librería extra.
-
-### 3.3 Cambiar el idioma (opcional)
-**File → Preferences → Language → Español**, y reinicie el IDE.
+✅ **Prueba:** en **Herramientas → Placa** aparecen *Arduino AVR Boards* y *esp32*.
 
 ---
 
-## Etapa 4: probar el panel sin hardware (modo demo)
-
-Así comprueba que la parte de la PC funciona antes de conectar nada.
+## Parte 4: probar el panel sin hardware
 
 1. En la carpeta del proyecto, en la barra de direcciones escriba `cmd` y pulse **Enter**.
-2. Escriba:
-   ```
-   INICIAR_PANEL.bat --demo
-   ```
-3. Se abre el navegador en `http://127.0.0.1:8765` con el panel. Arriba dirá que está en **modo demo**: todo es **simulado**.
-4. Recorra las 4 pestañas, pulse los botones y vea cómo funciona.
-5. Para cerrar: cierre la ventana negra de comandos.
+2. Escriba `INICIAR_PANEL.bat --demo` y pulse **Enter**.
+3. Se abre el navegador con el panel. Arriba dice **modo demo**: todos los datos son **simulados**.
+4. Explore las 4 pestañas. Para cerrar, cierre la ventana negra.
 
-> Si Windows muestra **"Windows protegió su PC"**: pulse **Más información → Ejecutar de todas formas**. El archivo `.bat` solo abre el panel; puede abrirlo con el Bloc de notas para comprobarlo.
+> Si aparece **"Windows protegió su PC"**: **Más información → Ejecutar de todas formas**.
+
+✅ **Prueba:** el panel se abre y la pestaña Diagnóstico muestra «Arduino» y «ESP32-CAM» conectados (simulados).
 
 ---
 
-## Etapa 5: primera prueba del Arduino
+## Parte 5: primer contacto con el Arduino
 
-1. Conecte el Arduino Uno a la PC con su cable USB. Se encenderá un LED verde (`ON`).
-2. En el Arduino IDE, arriba, abra la lista desplegable de placas (dice *"Seleccionar placa"*) y elija la que diga **Arduino Uno** con un puerto `COMx` (por ejemplo `COM3`).
-   - Si aparece un puerto pero sin nombre, elíjalo y en la ventana que se abre busque y seleccione **Arduino Uno**.
-   - **Si no aparece ningún puerto COM:** su Arduino es un clon con chip **CH340**. Busque en Google *"driver CH340 Windows"*, descárguelo de la página del fabricante **WCH** (wch-ic.com), instálelo y desenchufe/enchufe el Arduino. Pruebe también otro cable: muchos cables USB solo cargan y no transmiten datos.
-3. Menú **Archivo → Ejemplos → 01.Basics → Blink**.
-4. Pulse el botón **→** (flecha, *Subir*) arriba a la izquierda.
-5. Abajo debe decir **"Subida completada"** (o *Done uploading*).
+Por ahora el Arduino va **solo, sin ningún cable** en sus pines.
 
-**Prueba:** el LED marcado `L` en el Arduino parpadea una vez por segundo. ¡Ya sabe cargar programas!
+1. 🔌 **ENCHUFE** el Arduino a la PC con su cable USB. Se enciende la luz verde **ON**.
+2. En el Arduino IDE, arriba, abra la lista **"Seleccionar placa"** y elija **Arduino Uno** en el puerto `COM…` que aparece (por ejemplo `COM3`).
+   - Si el puerto aparece sin nombre: elíjalo y, en la ventana que se abre, busque **Arduino Uno**.
+   - **Si no aparece ningún COM:** su Arduino usa el chip **CH340**. Busque *"CH340 driver"* en el sitio del fabricante **WCH** (wch-ic.com), instálelo y vuelva a enchufar. Pruebe también **otro cable USB**: algunos solo cargan.
+3. **Archivo → Ejemplos → 01.Basics → Blink**.
+4. Pulse la **flecha →** (Subir), arriba a la izquierda. Abajo debe decir **"Subida completada"**.
 
-> **Cómo saber el número de puerto COM de cada placa:** clic derecho en el botón Inicio → **Administrador de dispositivos** → **Puertos (COM y LPT)**. Desenchufe y enchufe la placa: el puerto que desaparece y reaparece es el suyo.
+✅ **Prueba:** la lucecita **L** del Arduino parpadea cada segundo.
+
+> **Anote el número de COM del Arduino** (por ejemplo `COM3`). Lo usará muchas veces.
+
+⛔ **DESENCHUFE** el Arduino antes de seguir.
 
 ---
 
-## Etapa 6: armar el circuito del Arduino
+## Parte 6: armar el circuito del Arduino
 
-**Desenchufe el Arduino del USB.** Vaya con calma: la mayoría de los fallos son un cable en el pin equivocado.
+⛔ El Arduino debe estar **desenchufado** durante toda esta parte.
 
-### 6.1 Rieles de alimentación
-1. Cable del pin **5V** del Arduino → fila **`+`** (roja) de la protoboard.
-2. Cable de un pin **GND** del Arduino → fila **`−`** (azul) de la protoboard.
+Coloque el Arduino **debajo** de la protoboard, con el conector USB a la izquierda, como en los dibujos. En cada dibujo, **lo que está en color es lo nuevo** de ese paso; lo gris ya estaba de los pasos anteriores. Al terminar cada paso, marque las casillas.
 
-### 6.2 El zócalo de prueba (3 terminales)
-Elija **3 columnas** separadas de la protoboard en el centro y llámelas **T1, T2 y T3** (puede marcarlas con cinta). Ahí insertará los componentes a medir.
+### Paso 1: alimentación
 
-Para **cada** terminal haga **3 conexiones** a su columna:
+![Paso 1](docs/img/01_alimentacion.png)
 
-| Terminal | Cable directo desde | Resistencia de **1 kΩ** desde | Resistencia de **470 kΩ o 1 MΩ** desde |
+| ☐ | Qué | Desde | Hasta |
 |---|---|---|---|
-| **T1** | pin **A0** | pin **4** | pin **5** |
-| **T2** | pin **A1** | pin **6** | pin **7** |
-| **T3** | pin **A2** | pin **10** | pin **11** |
+| ☐ | cable macho-macho **rojo** | pin **5V** del Arduino (conector de abajo) | cualquier agujero del **riel rojo (+)** de abajo |
+| ☐ | cable macho-macho **negro** | pin **GND** del Arduino (conector de abajo) | cualquier agujero del **riel azul (−)** de abajo |
 
-Cómo poner cada resistencia: un extremo en una columna libre de la protoboard unida con un cable al pin del Arduino, y el otro extremo en la columna del terminal.
+### Paso 2: terminal T1
 
-**Cómo leer las resistencias** (bandas de color):
-- 1 kΩ = **marrón, negro, rojo** (+ dorado).
-- 470 kΩ = **amarillo, violeta, amarillo** (+ dorado).
-- 1 MΩ = **marrón, negro, verde** (+ dorado).
-- 2 kΩ = **rojo, negro, rojo** (+ dorado).
-Si tiene multímetro, mídalas: es más seguro.
+![Paso 2](docs/img/02_terminal_T1.png)
 
-### 6.3 Pantalla OLED
-| Pin de la OLED | Va a |
-|---|---|
-| GND | fila `−` |
-| VCC | fila `+` |
-| SCL | pin **A5** del Arduino |
-| SDA | pin **A4** del Arduino |
+| ☐ | Qué | Desde | Hasta |
+|---|---|---|---|
+| ☐ | resistencia **470 kΩ** (o 1 MΩ) | agujero **b1** | agujero **b5** |
+| ☐ | resistencia **1 kΩ** | agujero **i1** | agujero **i5** |
+| ☐ | cable corto | **e5** | **f5** (cruza el canal) |
+| ☐ | cable | **c5** | **c24** |
+| ☐ | cable | pin **5** del Arduino | **a1** |
+| ☐ | cable | pin **4** del Arduino | **j1** |
+| ☐ | cable | pin **A0** del Arduino | **a24** |
 
-### 6.4 Servo, buzzer y botón
-| Pieza | Conexión |
-|---|---|
-| Servo: cable marrón | fila `−` |
-| Servo: cable rojo | fila `+` |
-| Servo: cable naranja | pin **9** |
-| Buzzer: pata larga (`+`) | pin **8** |
-| Buzzer: pata corta | fila `−` |
-| Botón (pulsador): una pata | pin **12** |
-| Botón: la pata del lado opuesto (en diagonal) | fila `−` |
+**La columna 24 es el terminal T1** del zócalo, donde luego pondrá las piezas.
 
-### 6.5 Revisión antes de enchufar
-- [ ] Ningún cable une directamente `+` con `−` (eso es un cortocircuito).
-- [ ] Cada terminal T1, T2, T3 tiene exactamente 3 conexiones.
-- [ ] La OLED tiene VCC en `+` y GND en `−`, no al revés.
+> Las patas de las resistencias se doblan en ángulo recto y entran en los agujeros indicados. No importa hacia qué lado miren las bandas de color.
+
+### Paso 3: terminal T2
+
+![Paso 3](docs/img/03_terminal_T2.png)
+
+Igual que el Paso 2, pero **7 columnas más a la derecha**:
+
+| ☐ | Qué | Desde | Hasta |
+|---|---|---|---|
+| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **b8** | **b12** |
+| ☐ | resistencia **1 kΩ** | **i8** | **i12** |
+| ☐ | cable corto | **e12** | **f12** |
+| ☐ | cable | **c12** | **c26** |
+| ☐ | cable | pin **7** | **a8** |
+| ☐ | cable | pin **6** | **j8** |
+| ☐ | cable | pin **A1** | **a26** |
+
+**La columna 26 es el terminal T2.**
+
+### Paso 4: terminal T3
+
+![Paso 4](docs/img/04_terminal_T3.png)
+
+| ☐ | Qué | Desde | Hasta |
+|---|---|---|---|
+| ☐ | resistencia **470 kΩ** (o 1 MΩ) | **b15** | **b19** |
+| ☐ | resistencia **1 kΩ** | **i15** | **i19** |
+| ☐ | cable corto | **e19** | **f19** |
+| ☐ | cable | **c19** | **c28** |
+| ☐ | cable | pin **11** | **a15** |
+| ☐ | cable | pin **10** | **j15** |
+| ☐ | cable | pin **A2** | **a28** |
+
+**La columna 28 es el terminal T3.** El zócalo de prueba son los agujeros **e24 (T1), e26 (T2) y e28 (T3)**.
+
+### Paso 5: pantalla OLED
+
+![Paso 5](docs/img/05_oled.png)
+
+Use cables **hembra-macho**: el lado hembra en el pin de la pantalla.
+
+| ☐ | Pin de la OLED | Hasta |
+|---|---|---|
+| ☐ | **GND** | riel azul (−) |
+| ☐ | **VCC** | riel rojo (+) |
+| ☐ | **SCL** | pin **A5** del Arduino |
+| ☐ | **SDA** | pin **A4** del Arduino |
+
+> **Lea las letras impresas en SU pantalla.** En algunas el orden es VCC-GND-SCL-SDA. Invertir VCC y GND puede dañarla.
+
+### Paso 6: servo, buzzer y botón
+
+![Paso 6](docs/img/06_servo_buzzer_boton.png)
+
+| ☐ | Qué | Desde | Hasta |
+|---|---|---|---|
+| ☐ | servo, cable **marrón** | (meta un cable macho-macho en el conector del servo) | riel azul (−) |
+| ☐ | servo, cable **rojo** | ídem | riel rojo (+) |
+| ☐ | servo, cable **naranja** | ídem | pin **9** del Arduino |
+| ☐ | buzzer: pata **larga (+)** | — | **h33** |
+| ☐ | buzzer: pata corta | — | **h36** |
+| ☐ | cable | pin **8** del Arduino | **j33** |
+| ☐ | cable | **j36** | riel azul (−) |
+| ☐ | botón, **cruzando el canal** | patas en **e43, e45, f43, f45** | — |
+| ☐ | cable | pin **12** del Arduino | **a43** |
+| ☐ | cable | **j45** | riel azul (−) |
+
+> El botón tiene 4 patas: póngalo **sobre el canal del centro**, dos patas arriba y dos abajo. Si no entra, gírelo 90°.
+
+### Revisión antes de enchufar
+
+- ☐ Ningún cable une directamente el riel rojo (+) con el riel azul (−).
+- ☐ Las columnas 24, 26 y 28 tienen cada una 2 cables (uno del pin A y otro de la columna del nodo).
+- ☐ La OLED tiene VCC en (+) y GND en (−).
+- ☐ No hay ningún cable en los pines **0** y **1** del Arduino.
 
 ---
 
-## Etapa 7: cargar el programa del Arduino
+## Parte 7: cargar el programa del Arduino y probarlo
 
-1. En el Arduino IDE: **Archivo → Abrir** → carpeta del proyecto → `firmware` → `ElectroVision_ArduinoUno` → `ElectroVision_ArduinoUno.ino`.
-2. Arriba del código busque estas líneas y ajústelas a su kit (cambie solo el número):
+1. En el Arduino IDE: **Archivo → Abrir** → carpeta del proyecto → `firmware` → `ElectroVision_ArduinoUno` → **`ElectroVision_ArduinoUno.ino`**.
+2. Arriba en el código, cambie **solo el número** de estas líneas según su kit:
 
-   | Línea | Déjela así si… | Cámbiela si… |
+   | Línea | Valor ahora | Cuándo cambiarlo |
    |---|---|---|
-   | `#define USAR_CAMARA      1` | ya tiene la ESP32-CAM lista | **ahora** ponga `0` (aún no la conectó; en la Etapa 9 la vuelve a `1`) |
-   | `#define OLED_SH1106      0` | su OLED es de 0.96" | es de 1.3": ponga `1` |
-   | `#define BUZZER_PASIVO    0` | su buzzer pita solo al darle 5 V | no pita o suena feo: ponga `1` |
-   | `const float R_ALTA = 470000.0;` | usó 470 kΩ | usó 1 MΩ: ponga `1000000.0` |
+   | `#define USAR_CAMARA      1` | **cámbielo a `0`** | la cámara aún no está conectada (en la Parte 11 vuelve a `1`) |
+   | `#define OLED_SH1106      0` | `0` | ponga `1` si su OLED es de 1.3 pulgadas |
+   | `#define BUZZER_PASIVO    0` | `0` | ponga `1` si el buzzer no pita o suena raro |
+   | `const float R_ALTA = 470000.0;` | `470000.0` | ponga `1000000.0` si usó resistencias de 1 MΩ |
 
-3. Conecte el Arduino por USB, elija la placa **Arduino Uno** y su puerto COM, y pulse **→** (Subir).
-4. Abra el **Monitor Serie**: ícono de la **lupa** arriba a la derecha. Abajo a la derecha elija **115200 baud**.
-5. Pulse el botón **RESET** del Arduino. Debe aparecer un diagnóstico como:
+3. 🔌 **ENCHUFE** el Arduino. Elija **Arduino Uno** y su **COM**, y pulse la **flecha →** (Subir).
+4. Abra el **Monitor Serie**: ícono de la **lupa**, arriba a la derecha. Abajo a la derecha elija **115200 baud**.
+5. Pulse el botón **RESET** del Arduino. Debe ver:
    ```
    OLED: OK en 0x3C
    Zocalo: vacio
    ```
-   y la pantalla OLED se enciende.
+   y la pantalla OLED se enciende. El servo hace un pequeño movimiento.
 
-**Prueba eléctrica:**
-1. Inserte una resistencia de 10 kΩ (marrón, negro, naranja) con una pata en **T1** y la otra en **T3**.
-2. En la caja de texto del Monitor Serie escriba `e` y pulse **Enter**.
-3. La OLED y el monitor deben mostrar algo como `RES 9.98 kohm`. Pruebe también un diodo (`DIO`), un capacitor (`CAP`) y un transistor en T1-T2-T3 (`TRA`).
+**Medir una pieza:**
+1. Las **piezas a medir** sí se pueden poner y quitar con el Arduino enchufado: el zócalo trabaja a 5 V y menos de 5 mA. (Los **cables** no.)
+2. Ponga una resistencia de **10 kΩ** con una pata en **e24 (T1)** y la otra en **e28 (T3)**.
+3. En la caja de texto del Monitor Serie escriba `e` y pulse **Enter**.
 
-Si algo falla, mire la tabla de problemas al final.
+✅ **Prueba:** aparece `RES 9.9… kohm` (o parecido) en el monitor y en la OLED.
 
----
+Pruebe también:
+- un **diodo** 1N4007 en T1 y T3 → `DIO Vf=0.6… V`;
+- un **capacitor** de 100 nF en T1 y T3 → `CAP …nF`. Los electrolíticos van con la **pata larga (+) en T1**, y descargados;
+- un **transistor** 2N2222 con sus 3 patas en **e24, e26, e28** (abra un poco las patas) → `TRA NPN hFE=…`.
 
-## Etapa 8: cargar el programa de la ESP32-CAM
-
-1. **Quite la tarjeta microSD** de la ESP32-CAM, si tiene una.
-2. Compruebe que el cable plano de la cámara esté bien encajado (la pestaña negra del conector cerrada).
-
-### Opción A (recomendada): con la base ESP32-CAM-MB
-1. Encaje la ESP32-CAM sobre la base: los nombres impresos de los pines (`5V`, `GND`, `IO0`…) de la placa deben coincidir con los de la base. Si entra al revés, no funcionará.
-2. Conecte la base a la PC con un cable **micro-USB de datos**. Aparecerá un nuevo puerto COM (si no, instale el driver CH340 como en la Etapa 5).
-
-### Opción B: sin base, usando el Arduino como adaptador
-Solo si no tiene la base. Desconecte el circuito de la Etapa 6 del USB primero.
-1. Cable del pin **RESET** del Arduino a **GND** (así el Arduino "se aparta").
-2. Arduino pin **0 (RX)** → ESP32-CAM **U0R**. Arduino pin **1 (TX)** → ESP32-CAM **U0T**.
-3. ESP32-CAM **IO0** → **GND** (modo carga).
-4. ESP32-CAM **5V** → Arduino **5V**; ESP32-CAM **GND** → Arduino **GND**.
-5. Después de cargar: quite el cable de IO0 a GND y pulse el botón **RST** de la ESP32-CAM.
-
-### Cargar
-1. En el Arduino IDE: **Archivo → Abrir** → `firmware` → `ElectroVision_ESP32CAM` → `ElectroVision_ESP32CAM.ino`. (Se abren también las pestañas `cnn_int8.h` y `modelo_cnn.h`: es normal.)
-2. Menú **Herramientas → Placa → esp32 → AI Thinker ESP32-CAM**.
-3. Menú **Herramientas → Partition Scheme → Huge APP (3MB No OTA/1MB SPIFFS)**.
-4. Menú **Herramientas → Puerto** → el COM de la ESP32-CAM.
-5. Pulse **→** (Subir). La primera compilación tarda varios minutos.
-   - Si se queda en `Connecting.....____.....`: mantenga apretado el botón **IO0** de la base, pulse y suelte **RST**, y suelte **IO0**.
-6. Abra el Monitor Serie a **115200** y pulse **RST** en la ESP32-CAM. Debe salir:
-   ```
-   [AVISO] modelo_cnn.h sin entrenar -> MODO PRUEBA DE CONEXION
-   [OK] ElectroVision AI - ESP32-CAM lista ...
-   ```
-   El aviso es **normal**: la red neuronal se entrena después con sus fotos.
-
-**Prueba:** escriba `p` en el Monitor Serie: debe responder con probabilidades (todavía falsas, porque no hay modelo).
+⛔ **DESENCHUFE** el Arduino antes de seguir.
 
 ---
 
-## Etapa 9: conectar la ESP32-CAM con el Arduino
+## Parte 8: montar y conectar la ESP32-CAM
 
-Las dos placas se comunican por 3 cables. **Desenchufe ambas del USB** antes de conectar.
+### 8.1 Preparar la cámara
+1. Si la ESP32-CAM tiene una **tarjeta microSD**, quítela.
+2. Revise que el cable plano de la cámara esté bien encajado y que la pestañita negra del conector esté cerrada.
+3. Si la lente tiene un **plástico protector**, quítelo.
 
-| Desde | Hasta | Cómo |
-|---|---|---|
-| ESP32-CAM **GPIO14** (marcado `IO14`) | Arduino pin **2** | cable directo |
-| Arduino pin **3** | ESP32-CAM **GPIO15** (`IO15`) | **a través de un divisor** (ver abajo) |
-| ESP32-CAM **GND** | fila `−` de la protoboard | cable directo (**obligatorio**) |
+### 8.2 El soporte
+La cámara debe quedar **fija, mirando hacia abajo al zócalo**, a 10-15 cm de altura. Desde que toma la primera foto para entrenar, **no se mueve nunca más**: si se mueve, el modelo deja de reconocer bien.
 
-**El divisor de tensión** (protege la ESP32-CAM, que funciona a 3.3 V, de los 5 V del Arduino):
-```
-Arduino pin 3 ──[1 kΩ]──●──[2 kΩ]── GND (fila −)
-                        │
-                        └──────── ESP32-CAM IO15
-```
-Si no tiene una de 2 kΩ, ponga **dos de 1 kΩ en serie** (una a continuación de la otra).
+![Soporte de la cámara](docs/img/09_soporte_camara.png)
 
-**Alimentación:** la ESP32-CAM sigue conectada por el USB de su base a la PC. **No** la alimente desde el 5V del Arduino: cuando el servo se mueve, la cámara se reinicia. Si tiene un capacitor de 470 µF, póngalo entre los pines 5V y GND de la ESP32-CAM (pata larga o sin franja en 5V).
+Puede hacerlo con cartón grueso doblado en forma de «L» invertida, una regla pegada a una pila de libros o un soporte de celular. Sujete la ESP32-CAM con cinta, dejando **libres los pines**. Ponga una **luz blanca fija** (lámpara o LED) que no cambie.
 
-**Activar la cámara en el Arduino:** abra otra vez `ElectroVision_ArduinoUno.ino`, ponga `#define USAR_CAMARA 1` y súbalo de nuevo (Etapa 7, pasos 3 a 5).
+### Paso 7: cables de la ESP32-CAM (se quedan siempre)
 
-**Prueba:** en el Monitor Serie del Arduino escriba `d`. Debe decir:
-```
-ESP32-CAM: OK (responde PONG)
-```
-Si dice `NO responde`: revise que GPIO14 vaya al pin 2 y el pin 3 al divisor (es fácil cruzarlos), y que el GND esté unido.
+⛔ Todo **desenchufado**.
+
+![Paso 7](docs/img/07_esp32cam.png)
+
+Use cables **hembra-macho** (lado hembra en la ESP32-CAM):
+
+| ☐ | Qué | Desde | Hasta |
+|---|---|---|---|
+| ☐ | cable | ESP32-CAM **5V** | riel rojo (+) |
+| ☐ | cable | ESP32-CAM **GND** (el que está junto a 5V) | riel azul (−) |
+| ☐ | cable | ESP32-CAM **IO14** | pin **2** del Arduino |
+| ☐ | cable | ESP32-CAM **IO15** | agujero **g54** |
+| ☐ | cable macho-macho | pin **3** del Arduino | agujero **j50** |
+| ☐ | resistencia **1 kΩ** | **h50** | **h54** |
+| ☐ | resistencia **2 kΩ** | **i54** | **i58** |
+| ☐ | cable | **j58** | riel azul (−) |
+| ☐ | capacitor **470 µF** | pata **larga** en el riel rojo (+), pata de la **franja** en el riel azul (−), por la columna 60 | |
+
+**¿Por qué el divisor de dos resistencias?** El Arduino envía 5 V por el pin 3, pero la ESP32-CAM solo aguanta 3.3 V. Las resistencias bajan la tensión:
+
+![Divisor](docs/img/07b_divisor.png)
+
+> **Si no tiene una de 2 kΩ:** ponga dos de 1 kΩ seguidas: una de **i54 a i58**, otra de **g58 a g62**, y el cable al riel (−) desde **j62** en vez de j58.
+>
+> **El capacitor tiene polaridad:** la pata larga va al (+). Al revés puede dañarse.
 
 ---
 
-## Etapa 10: usar el panel con el hardware real
+## Parte 9: los 3 modos de cableado
 
-1. **Cierre el Monitor Serie del Arduino IDE** (o el IDE completo): un puerto COM solo puede estar abierto en un programa a la vez.
-2. Deje conectados a la PC por USB **el Arduino y la base de la ESP32-CAM**.
-3. Haga doble clic en **`INICIAR_PANEL.bat`**. Se abre el panel en el navegador.
-4. Pestaña **4 · Diagnóstico**: elija el puerto del Arduino y pulse **Conectar**; elija el de la ESP32-CAM y pulse **Conectar**. Los indicadores de arriba se ponen en verde.
-5. Pulse el comando **`d`** (diagnóstico) y compruebe que todo esté en OK.
+La ESP32-CAM no tiene USB propio, así que **usa el USB del Arduino** para hablar con la PC. Para eso se agregan unos cables que **se ponen y se quitan** según lo que quiera hacer:
 
-A partir de aquí el trabajo es:
+![Paso 8](docs/img/08_modo_programar_fotos.png)
 
-1. **Pestaña 2 · Dataset — tomar fotos.**
-   - Fije la ESP32-CAM apuntando al zócalo, a unos 10-15 cm, con una **luz blanca fija** y un fondo mate. No los cambie después.
-   - Elija la clase (RES, CAP, DIO o TRA), coloque una pieza y tome fotos. Gire o mueva la pieza entre foto y foto.
-   - Meta: **150 a 250 fotos por clase**, con varias piezas distintas de cada tipo. Para la clase **NADA**: unas 80 fotos del zócalo vacío o con la pieza tapada.
-   - Guarde aparte algunas piezas **sin fotografiarlas**: serán las de las pruebas finales.
-2. **Pestaña 3 · Entrenamiento:** pulse **Entrenar CNN**. Unos 8 minutos con 1000 fotos. Al terminar se escribe solo el archivo `modelo_cnn.h`.
-3. **Vuelva a cargar la ESP32-CAM** (Etapa 8, pasos de *Cargar*). Ahora al encender debe decir `Autoprueba CNN: salida identica a la de Python`.
-4. **Pestaña 1 · Inspección:** elija la clase real de la pieza y el resultado esperado, y pulse **Inspeccionar ahora** (o simplemente inserte la pieza: el Arduino inspecciona solo). Cada resultado queda en el archivo `python\pruebas_FECHA.csv`, y el panel calcula la exactitud y las matrices de confusión para el informe.
+| Modo | Cable **RESET → riel (−)** | Cable **pin 0 → U0R** | Cable **pin 1 → U0T** | Puente **IO0 ↔ GND** (en la ESP32-CAM) | Para qué |
+|---|---|---|---|---|---|
+| **PROGRAMAR** la ESP32-CAM | ✅ puesto | ✅ puesto | ✅ puesto | ✅ puesto | cargar el programa en la ESP32-CAM |
+| **FOTOS** | ✅ puesto | ✅ puesto | ✅ puesto | ❌ quitado | tomar fotos desde el panel (pestaña Dataset) |
+| **USO** (normal) | ❌ quitado | ❌ quitado | ❌ quitado | ❌ quitado | inspeccionar piezas y cargar el programa del Arduino |
+
+- El cable **RESET → riel (−)** deja al Arduino "dormido": su USB solo **pasa** los datos de la PC a la ESP32-CAM.
+- **pin 0** y **pin 1** son del conector de arriba del Arduino (al extremo derecho). **U0R** y **U0T** son pines de la ESP32-CAM.
+- El **puente IO0 ↔ GND** es un cable hembra-hembra entre dos pines vecinos de la ESP32-CAM: **IO0** y el **GND** que está justo debajo.
+- En todos los modos solo se enchufa a la PC **el USB del Arduino**.
+
+> ⛔ Cambie de modo **siempre con el Arduino desenchufado**.
+
+---
+
+## Parte 10: cargar el programa de la ESP32-CAM
+
+1. ⛔ Con el Arduino desenchufado, ponga el **modo PROGRAMAR**: los 3 cables magenta y el puente IO0 ↔ GND.
+2. 🔌 **ENCHUFE** el Arduino.
+3. En el Arduino IDE: **Archivo → Abrir** → `firmware` → `ElectroVision_ESP32CAM` → **`ElectroVision_ESP32CAM.ino`**. Se abren también las pestañas `cnn_int8.h` y `modelo_cnn.h`; es normal.
+4. **Herramientas → Placa → esp32 → AI Thinker ESP32-CAM**.
+5. **Herramientas → Partition Scheme → Huge APP (3MB No OTA/1MB SPIFFS)**.
+6. **Herramientas → Puerto** → el **COM del Arduino** (el mismo de siempre).
+7. Reinicie la ESP32-CAM en modo carga: pulse su botón **RST** (pequeño, en la parte de abajo de la placa). Si no lo alcanza, quite y vuelva a poner el cable de su pin **5V**.
+8. Pulse la **flecha →** (Subir). La primera vez compila varios minutos. Al final debe decir **"Hard resetting via RTS pin…"** o **"Subida completada"**.
+   - Si se queda en `Connecting.....____` y falla: repita el paso 7 justo cuando aparezca `Connecting`.
+9. ⛔ **DESENCHUFE**, **quite el puente IO0 ↔ GND** (así queda en modo FOTOS) y 🔌 **ENCHUFE** otra vez.
+10. Abra el **Monitor Serie** a **115200** y pulse **RST** de la ESP32-CAM. Debe ver:
+    ```
+    [AVISO] modelo_cnn.h sin entrenar -> MODO PRUEBA DE CONEXION
+    [OK] ElectroVision AI - ESP32-CAM lista ...
+    ```
+    El aviso es **normal**: el modelo se entrena después con sus fotos.
+
+✅ **Prueba:** escriba `p` en el Monitor Serie → responde con probabilidades (falsas por ahora).
+
+> **Atajo si tiene la base ESP32-CAM-MB:** puede cargar el programa la primera vez con la ESP32-CAM puesta en la base (USB directo a la PC, sin los cables de modo). La base **tapa todos los pines**, así que luego debe sacar la cámara de la base y cablearla como en el Paso 7. Para las siguientes cargas, ya montada en el soporte, use el modo PROGRAMAR.
+
+---
+
+## Parte 11: unir todo y comprobar
+
+1. ⛔ **DESENCHUFE** y ponga el **modo USO**: quite los 3 cables magenta (RESET, pin 0, pin 1). Deje los del Paso 7.
+2. 🔌 **ENCHUFE** el Arduino.
+3. Abra `ElectroVision_ArduinoUno.ino`, ponga **`#define USAR_CAMARA 1`**, elija **Arduino Uno** y su COM en el IDE, y **Suba** el programa.
+4. Abra el Monitor Serie (115200), escriba `d` y pulse **Enter**.
+
+✅ **Prueba:** aparecen `OLED: OK` y **`ESP32-CAM: OK (responde PONG)`**.
+
+Si dice `ESP32-CAM: NO responde`:
+- revise que **IO14 vaya al pin 2** y que el **pin 3 vaya al divisor** (es fácil cruzarlos);
+- revise que **IO15 esté en g54**;
+- revise que la ESP32-CAM tenga **5V y GND**.
+
+---
+
+## Parte 12: tomar fotos, entrenar e inspeccionar
+
+**Antes de abrir el panel**, cierre el **Monitor Serie** o el Arduino IDE: un puerto COM solo lo puede usar un programa a la vez.
+
+### 12.1 Tomar las fotos (modo FOTOS)
+1. ⛔ Desenchufe y ponga el **modo FOTOS** (los 3 cables magenta, **sin** el puente IO0). 🔌 Enchufe.
+2. Doble clic en **`INICIAR_PANEL.bat`**.
+3. Pestaña **4 · Diagnóstico** → en **ESP32-CAM** elija el **COM del Arduino** → **Conectar**. *(En este modo el Arduino está dormido; la casilla «Arduino Uno» queda sin conectar.)*
+4. Pestaña **2 · Dataset**:
+   - elija la clase (**RES**, **CAP**, **DIO** o **TRA**), ponga una pieza en el zócalo y pulse para tomar fotos. Gire o mueva un poco la pieza entre foto y foto;
+   - meta: **150 a 250 fotos por clase**, con varias piezas distintas de cada tipo;
+   - clase **NADA**: unas **80 fotos** del zócalo vacío o con la pieza tapada con la mano;
+   - guarde aparte unas piezas **sin fotografiarlas**: serán las de las pruebas finales.
+
+### 12.2 Entrenar
+1. Pestaña **3 · Entrenamiento** → **Entrenar CNN**. Tarda unos 8 minutos con 1000 fotos; la PC sigue usable.
+2. Al terminar, el programa escribe solo el archivo `firmware\ElectroVision_ESP32CAM\modelo_cnn.h`.
+3. En la pestaña Diagnóstico pulse **Desconectar** y cierre el panel (la ventana negra).
+
+### 12.3 Cargar el modelo en la ESP32-CAM
+Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). Ahora en el Monitor Serie debe aparecer:
+```
+[OK] Autoprueba CNN: salida identica a la de Python | inferencia ... ms
+```
+
+### 12.4 Inspeccionar (modo USO)
+1. ⛔ Desenchufe y ponga el **modo USO** (sin cables magenta). 🔌 Enchufe.
+2. Abra el panel (**`INICIAR_PANEL.bat`**). En **4 · Diagnóstico** conecte **Arduino Uno** con su COM.
+3. Pestaña **1 · Inspección**: elija la **clase real** de la pieza y el **resultado esperado**, y pulse **Inspeccionar ahora**. También puede simplemente insertar la pieza o pulsar el botón físico.
+4. Cada resultado queda en `python\pruebas_FECHA.csv` y el panel calcula la exactitud y las matrices de confusión para el informe.
+
+Qué significa cada resultado:
+
+| En la OLED | Servo | Buzzer | Significa |
+|---|---|---|---|
+| **COINCIDE** | 0° | 1 pitido corto | lo que ve la cámara y lo que mide el Arduino coinciden |
+| **REVISAR** | 90° | 2 pitidos | no coinciden, o la pieza está abierta o en corto |
+| **NO CONCLUYENTE** | 180° | 1 tono largo | la cámara no ve bien la pieza o la medición no es clara |
+
+---
+
+## Resumen: qué está enchufado en cada momento
+
+| Quiero… | Modo de cables | En el IDE: placa / puerto | En el panel: conectar |
+|---|---|---|---|
+| Cargar el programa del **Arduino** | USO | Arduino Uno / COM del Arduino | (panel cerrado) |
+| Cargar el programa de la **ESP32-CAM** | PROGRAMAR | AI Thinker ESP32-CAM / COM del Arduino | (panel cerrado) |
+| **Tomar fotos** | FOTOS | (IDE cerrado) | «ESP32-CAM» en el COM del Arduino |
+| **Entrenar** | cualquiera | — | (no necesita conexión) |
+| **Inspeccionar** | USO | (IDE cerrado) | «Arduino Uno» en el COM del Arduino |
 
 ---
 
@@ -312,20 +479,20 @@ A partir de aquí el trabajo es:
 
 | Problema | Solución |
 |---|---|
-| `python` no se reconoce | Reinstale Python marcando **Add python.exe to PATH** y abra una ventana de PowerShell nueva |
-| No aparece ningún puerto COM | Pruebe otro cable USB (de datos) e instale el driver **CH340** |
-| `Access is denied` / puerto ocupado al subir | Cierre el panel y el Monitor Serie; un puerto solo puede usarlo un programa |
-| `avrdude: stk500_recv(): programmer is not responding` | Placa o puerto equivocado en el IDE; quite cualquier cable de los pines 0 y 1 del Arduino |
-| ESP32-CAM: `Failed to connect ... Timed out` | Use el truco IO0 + RST de la Etapa 8, o pruebe otro cable |
+| `python` no se reconoce | Reinstale Python marcando **Add python.exe to PATH** y abra una ventana nueva |
+| No aparece ningún COM | Otro cable USB (de datos) e instale el driver **CH340** |
+| `Access is denied` / puerto ocupado | Cierre el panel o el Monitor Serie: un puerto solo lo usa un programa |
+| Arduino: `avrdude: … not responding` | Está en modo PROGRAMAR o FOTOS: quite los cables de RESET y de los pines 0 y 1 |
+| ESP32-CAM: `Failed to connect … Timed out` | Falta el puente IO0 ↔ GND, o pulse RST justo cuando aparece `Connecting` |
 | ESP32-CAM: `Camera init failed` | Cable plano de la cámara flojo: ábralo y vuelva a encajarlo |
-| ESP32-CAM se reinicia sola (`Brownout detector`) | Aliméntela por su base USB (no desde el Arduino) y ponga el capacitor de 470 µF |
+| ESP32-CAM se reinicia sola (`Brownout`) | Revise el capacitor de 470 µF; pruebe otro puerto USB de la PC o un hub con alimentación |
 | `OLED: NO encontrada` | SDA y SCL invertidos (SDA = A4, SCL = A5) o falta VCC/GND |
-| La OLED muestra basura o está corrida | Es SH1106: ponga `OLED_SH1106 1` |
-| `ESP32-CAM: NO responde` | GPIO14→pin 2, pin 3→divisor→GPIO15, GND común, ESP32 encendida, `USAR_CAMARA 1` |
-| Lecturas de resistencia que saltan | Contactos flojos de la protoboard: empuje bien las patas |
-| Siempre da NO CONCLUYENTE | Falta entrenar y recargar el modelo, o la luz o el encuadre cambiaron desde las fotos |
+| La OLED muestra basura | Es de 1.3": ponga `OLED_SH1106 1` |
+| `ESP32-CAM: NO responde` | IO14→pin 2, pin 3→divisor→IO15, GND común, `USAR_CAMARA 1`, modo USO |
+| Las resistencias medidas saltan | Contactos flojos: empuje bien las patas en la protoboard |
+| Siempre da NO CONCLUYENTE | Falta entrenar y cargar el modelo, o la cámara/luz cambiaron desde las fotos |
 | El panel dice «Conecte …» | Falta conectar ese dispositivo en la pestaña 4 · Diagnóstico |
 
 > **Seguridad:** el zócalo trabaja a 5 V y menos de 5 mA. **Nunca** inserte capacitores cargados ni conecte el zócalo a un circuito encendido.
 
-Para la explicación técnica (cómo mide, por qué se eligió cada cosa), vea el [README](README.md).
+Para la explicación técnica (cómo mide y por qué se eligió cada cosa), vea el [README](README.md). Los dibujos se generan con [`docs/diagramas.py`](docs/diagramas.py).

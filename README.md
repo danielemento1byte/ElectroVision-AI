@@ -37,106 +37,27 @@ pruebas/
 
 ## Manual de instalación y uso
 
-> **¿Nunca usó Arduino, ESP32-CAM ni Python?** Siga la **[Guía de instalación paso a paso desde cero](INSTALACION.md)**: explica cómo instalar cada programa, cómo cargar el primer programa, cómo armar el circuito pin por pin y qué hacer si algo falla.
+**Siga la [Guía de instalación y armado paso a paso](INSTALACION.md)** ([PDF para imprimir](docs/INSTALACION.pdf)). Está escrita para quien usa Arduino, ESP32-CAM y Python por primera vez. Indica qué cable va en qué agujero de la protoboard, con un dibujo por paso, y cuándo enchufar cada placa.
 
-Este manual reúne, en orden, lo necesario para poner ElectroVision AI en marcha. Cada conexión con detalle está en las secciones 1 a 7 de esta guía.
+![Circuito completo](docs/img/10_circuito_completo.png)
 
-### A. Requisitos
+En resumen:
+1. Instale Python (marcando «Add python.exe to PATH») y el Arduino IDE con las placas *esp32* y la librería *SSD1306Ascii*.
+2. Arme el circuito en la protoboard. El zócalo de prueba son los agujeros **e24 (T1), e26 (T2) y e28 (T3)**.
+3. La ESP32-CAM queda en un soporte fijo mirando al zócalo y se comunica con la PC **a través del USB del Arduino**. Hay 3 modos de cableado:
 
-- PC con Windows 10 u 11 y 2 GB de RAM (el entrenamiento usa unos 190 MB).
-- **Python 3.9 o superior**. Al instalarlo, marque la casilla **«Add python.exe to PATH»**. Si `python` no responde en la terminal, pruebe con `py`.
-- **Arduino IDE 2**, con las placas *Arduino AVR Boards* y *esp32 by Espressif*.
-- **Git** (opcional): solo si quiere descargar el proyecto con `git clone`.
-- El kit de la sección 1: Arduino Uno, ESP32-CAM con su base ESP32-CAM-MB, OLED, servo, buzzer, pulsador y resistencias.
-
-### B. Instalación
-
-**1. Descargar el proyecto**
-
-Con Git:
-```powershell
-git clone https://github.com/danielemento1byte/ElectroVision-AI.git
-cd ElectroVision-AI
-```
-O bien, en GitHub, botón **Code → Download ZIP**, y descomprima el archivo.
-
-**2. Instalar las dependencias de Python** (solo la primera vez)
-```powershell
-python -m pip install -r python\requirements.txt
-```
-Se instalan pyserial, pillow, numpy y matplotlib. No hace falta TensorFlow ni ningún servicio en la nube.
-
-**3. Preparar el Arduino IDE**
-- *Herramientas → Gestionar librerías*: instale **SSD1306Ascii** (de Bill Greiman).
-- Placa del Arduino: **Arduino Uno**.
-- Placa de la cámara: **AI Thinker ESP32-CAM**, con *Partition Scheme* **«Huge APP (3MB No OTA)»**.
-
-**4. Comprobar la instalación**
-```powershell
-python -c "import serial, PIL, numpy; print('Listo')"
-```
-Debe imprimir `Listo`.
-
-### C. Cargar el firmware
-
-**Arduino Uno**
-1. Abra `firmware\ElectroVision_ArduinoUno\ElectroVision_ArduinoUno.ino`.
-2. Ajuste según su kit:
-   - `OLED_SH1106`: `1` si su OLED es de 1.3".
-   - `R_ALTA`: `1000000.0` si usa resistencias de 1 MΩ.
-   - `USAR_CAMARA`: `0` si todavía no conectó la ESP32-CAM.
-3. Cargue el programa y abra el Monitor Serie a **115200** baudios. Debe aparecer el diagnóstico de arranque. Escriba `d` para repetirlo.
-
-**ESP32-CAM**
-1. Abra `firmware\ElectroVision_ESP32CAM\ElectroVision_ESP32CAM.ino`. Los archivos `cnn_int8.h` y `modelo_cnn.h` deben estar en la misma carpeta.
-2. Cargue el programa. Si no tiene la base ESP32-CAM-MB, use el Arduino como puente (sección 2).
-3. En el Monitor Serie (115200) debe aparecer `[OK] ... lista`. Si aparece `MODO PRUEBA DE CONEXION`, es normal: todavía no hay modelo entrenado.
-
-### D. Uso del panel de control
-
-1. Haga doble clic en **`INICIAR_PANEL.bat`**. Se abre el navegador en `http://127.0.0.1:8765`. Para salir, cierre la ventana negra.
-2. En la pestaña **4 · Diagnóstico**, elija el puerto COM del Arduino y el de la ESP32-CAM, y pulse **Conectar** en cada uno. Los indicadores de la barra superior se ponen verdes al conectarse.
-   - Cierre antes el Monitor Serie del Arduino IDE: un puerto COM solo lo puede usar un programa a la vez.
-3. Para ensayar sin hardware, ejecute `INICIAR_PANEL.bat --demo`. Todos los datos son **simulados** y la interfaz lo indica.
-
-Las cuatro pestañas son: **1 · Inspección** (etiquetar y revisar cada pieza), **2 · Dataset** (fotos por clase), **3 · Entrenamiento** (entrenar la CNN) y **4 · Diagnóstico** (puertos, comandos y consola serie).
-
-### E. Flujo de trabajo completo
-
-| Paso | Pestaña | Qué hacer | Resultado esperado |
+| Modo | Cables RESET→GND, pin 0→U0R, pin 1→U0T | Puente IO0↔GND | Para qué |
 |---|---|---|---|
-| 1 | Diagnóstico | Conecte el Arduino y la ESP32-CAM. Envíe el comando `d`. | OLED, cámara y zócalo en OK |
-| 2 | Dataset | Tome **150 a 250 fotos por clase** (RES, CAP, DIO, TRA) con la luz definitiva. Gire la pieza entre fotos. Agregue unas 80 de **NADA** (zócalo vacío). | Las barras llegan a la meta |
-| 3 | Entrenamiento | Elija las épocas (60 por defecto) y pulse **Entrenar CNN**. Tarda unos 8 minutos con 1000 fotos. | Se escribe `modelo_cnn.h` y las métricas quedan en `resultados_entrenamiento\` |
-| 4 | Arduino IDE | Vuelva a cargar la ESP32-CAM. | Al encender: `Autoprueba CNN: ... identica` |
-| 5 | Diagnóstico | Coloque una pieza y pulse **Clasificar lo que ve la cámara**. | Una probabilidad por clase |
-| 6 | Inspección | Elija la clase real y el resultado esperado, y pulse **Inspeccionar ahora**. También puede insertar la pieza: el Arduino inspecciona solo. | Cada resultado se guarda en `pruebas_AAAAMMDD.csv` y las matrices se actualizan |
-| 7 | Informe | Tome las cifras de las pestañas Entrenamiento e Inspección. | Datos para la sección de pruebas |
+| PROGRAMAR | puestos | puesto | cargar el programa de la ESP32-CAM |
+| FOTOS | puestos | quitado | tomar fotos desde el panel |
+| USO | quitados | quitado | inspeccionar y cargar el programa del Arduino |
 
-### F. Dónde quedan los archivos
+4. Doble clic en **`INICIAR_PANEL.bat`**: tome fotos (modo FOTOS), entrene, cargue el modelo (modo PROGRAMAR) e inspeccione (modo USO). Con `INICIAR_PANEL.bat --demo` el panel funciona sin hardware, con datos simulados.
 
-| Carpeta o archivo | Contenido | ¿Se sube a GitHub? |
-|---|---|---|
-| `python\dataset\` | Fotos de cada clase | No: `.gitignore` la excluye |
-| `python\resultados_entrenamiento\` | Métricas, curvas y matriz de confusión | No |
-| `python\pruebas_AAAAMMDD.csv` | Inspecciones registradas | No |
-| `firmware\ElectroVision_ESP32CAM\modelo_cnn.h` | Pesos de la red que se cargan en la cámara | Sí |
-
-### G. Actualizar el proyecto
-
+Para actualizar una copia descargada con Git:
 ```powershell
 git pull
-python -m pip install -r python\requirements.txt
 ```
-La segunda línea solo hace falta si cambiaron las dependencias.
-
-### H. Problemas frecuentes
-
-- **El panel dice «Conecte …»**: falta conectar el dispositivo en la pestaña 4 · Diagnóstico.
-- **«No se detectan puertos COM»**: revise el cable USB (algunos son solo de carga) y los controladores del CH340.
-- **«Faltan fotos (minimo 10…)»**: complete el dataset antes de entrenar.
-- **«Ya hay un entrenamiento en curso»**: espere a que termine o pulse **Detener**.
-- Para los demás síntomas, vea la sección 7.
 
 ---
 
@@ -145,7 +66,7 @@ La segunda línea solo hace falta si cambiaron las dependencias.
 | Cant. | Componente | Nota |
 |---|---|---|
 | 1 | Arduino Uno R3 (o compatible CH340) | |
-| 1 | ESP32-CAM AI-Thinker (OV2640) | ideal con su base programadora **ESP32-CAM-MB** (USB) |
+| 1 | ESP32-CAM AI-Thinker (OV2640) | se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
 | 1 | OLED I2C 128×64 (0.96" SSD1306 o 1.3" SH1106) | dirección 0x3C o 0x3D: se detecta sola |
 | 1 | Micro servo SG90 | aguja sobre escala COINCIDE / REVISAR / NO CONCLUYENTE |
 | 1 | Buzzer **activo** 5 V | si el suyo es pasivo ponga `BUZZER_PASIVO 1` |
@@ -195,7 +116,9 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 | Pulsador | un lado | Arduino **D12** | otro lado a GND (pull-up interno) |
 | **GND** | Arduino GND | ESP32-CAM GND | **obligatorio** (sin GND común no hay comunicación) |
 
-**Alimentación:** Arduino por su USB. ESP32-CAM por el USB de su base ESP32-CAM-MB (o 5 V de una fuente de 2 A). No alimente la ESP32-CAM desde el pin 5V del Arduino si además mueve el servo: la cámara se reinicia (*brownout*).
+**Alimentación:** todo se alimenta por el USB del Arduino: la ESP32-CAM toma 5 V del riel (+), con un capacitor de 470 µF entre (+) y (−) para que no se reinicie (*brownout*) cuando se mueve el servo. El firmware desconecta el servo después de moverlo. Si aun así se reinicia, use otro puerto USB o un hub con alimentación propia.
+
+**Comunicación con la PC:** la ESP32-CAM no tiene USB propio; usa el del Arduino con los modos PROGRAMAR / FOTOS / USO descritos en la [guía](INSTALACION.md#parte-9-los-3-modos-de-cableado).
 > Retire la microSD de la ESP32-CAM: GPIO14 y GPIO15 son también líneas del lector SD.
 
 ## 3. Software
@@ -244,16 +167,16 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
 ### Paso 2: ESP32-CAM
 1. Placa **"AI Thinker ESP32-CAM"**, *Partition Scheme* **"Huge APP (3MB No OTA)"**.
 2. Programación:
-   - **Con base ESP32-CAM-MB:** conéctela por USB y cargue. Si no entra en modo carga, mantenga IO0 (botón de la base) al pulsar RST.
-   - **Sin base, usando el Arduino Uno como puente USB:** cable de RESET del Uno a GND; Uno pin 0 (RX) → ESP32 U0R; Uno pin 1 (TX) → ESP32 U0T; IO0 → GND; 5 V y GND. Cargue, quite IO0 de GND y pulse RST.
+   - **Modo PROGRAMAR** (Arduino como puente USB): cable de RESET del Uno a GND; Uno pin 0 (RX) → ESP32 U0R; Uno pin 1 (TX) → ESP32 U0T; puente IO0 → GND. En el IDE elija el **COM del Arduino**. Pulse RST en la ESP32-CAM, cargue, quite el puente IO0 y pulse RST.
+   - **Con base ESP32-CAM-MB** (solo la primera vez, antes de montarla): conéctela por USB y cargue. La base tapa los pines, así que después hay que sacarla para cablearla.
 3. Cargue `ElectroVision_ESP32CAM.ino`. En el Monitor Serie (115200) debe salir `MODO PRUEBA DE CONEXION` (aún no hay modelo) y `[OK] ... lista`.
 4. Conecte la UART al Arduino (tabla de arriba) y escriba `d` en el Monitor del Arduino: debe decir `ESP32-CAM: OK (responde PONG)`. Con `i` verá la clase simulada con confianza 0.50 y el estado **NO CONCLUYENTE** (correcto: aún no hay modelo).
 
 ### Paso 3: capturar el dataset
-ESP32-CAM conectada por USB a la PC, fija sobre la zona de prueba, con la iluminación definitiva:
+ESP32-CAM en **modo FOTOS** (se usa el COM del Arduino), fija en su soporte sobre el zócalo, con la iluminación definitiva. Lo más fácil es la pestaña **2 · Dataset** del panel; por consola:
 ```powershell
 cd python
-python capturar_dataset.py --puerto COM5 --clase RES
+python capturar_dataset.py --puerto COM3 --clase RES
 ```
 - `Enter` = 1 foto; `r 20` = ráfaga de 20 (gire o mueva el componente entre fotos); `clase CAP` cambia de clase; `q` sale.
 - **Mínimo recomendado: 150 a 250 imágenes por clase**, con varios modelos de cada tipo (distintas bandas de color, cerámicos y electrolíticos, 1N4007/1N4148/LED, TO-92 de varias marcas).
@@ -313,7 +236,7 @@ Cómo provocar cada escenario:
 | `OLED: NO encontrada` | SDA/SCL invertidos (A4 = SDA, A5 = SCL) o falta VCC/GND |
 | OLED con basura o desplazada 2 píxeles | es SH1106: ponga `OLED_SH1106 1` |
 | `ESP32-CAM: NO responde` | TX/RX cruzados, falta el GND común, falta el divisor en GPIO15 o la ESP32 está apagada |
-| ESP32-CAM se reinicia al capturar | fuente débil: aliméntela por su base USB o una fuente de 2 A y ponga el capacitor de 470 µF |
+| ESP32-CAM se reinicia al capturar | fuente débil: revise el capacitor de 470 µF; use otro puerto USB o un hub con alimentación |
 | `Camara OV2640 no iniciada` | cable plano de la cámara mal insertado |
 | `Autoprueba CNN: ... DISTINTA` | `modelo_cnn.h` y `cnn_int8.h` no corresponden: vuelva a entrenar y copie ambos |
 | Siempre NO CONCLUYENTE | modelo sin entrenar, o luz/encuadre distintos a los del dataset |
