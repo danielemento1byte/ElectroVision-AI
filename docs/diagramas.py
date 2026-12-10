@@ -147,12 +147,16 @@ EL[-1]["var"] = "boton"
 cable(7, [EPIN["5V"], (EX0 - 1.5, EPIN["5V"][1]), (EX0 - 1.5, -1.2), (52, -1.2)], COL["5V"], "5V ← riel +")
 cable(7, [EPIN["GND"], (EX0 - 0.8, EPIN["GND"][1]), (EX0 - 0.8, -2.2), (53, -2.2)], COL["GND"], "GND → riel −")
 cable(7, [EPIN["IO14"], (EX0 - 2.4, EPIN["IO14"][1]), (EX0 - 2.4, -6.3), (PIN["2"][0], -6.3), PIN["2"]], COL["UART"], "IO14 → pin 2")
+# Divisor 1k/2k y cable de vuelta pin 3 -> IO15: OPCIONALES. Con MODO_CONTINUO
+# la ESP32-CAM envia su clasificacion sola y basta el cable IO14 -> pin 2.
+_n0 = len(EL)
 resis(7, "h50", "h54", "1 kΩ", M1K)
 resis(7, "i54", "i58", "2 kΩ", M2K)
-cable(7, ruta_sup("3", hoyo("j50"), 4.2) if False else
-      [PIN["3"], (PIN["3"][0], -7.0), (50, -7.0), hoyo("j50")], COL["UART2"], "pin 3")
+cable(7, [PIN["3"], (PIN["3"][0], -7.0), (50, -7.0), hoyo("j50")], COL["UART2"], "pin 3")
 puente(7, "j58", "-58", COL["GND"])
 cable(7, [EPIN["IO15"], (EX0 - 3.2, EPIN["IO15"][1]), (EX0 - 3.2, -3.6), (54, -3.6), hoyo("g54")], "#6a3d9a", "IO15 ← g54")
+for _e in EL[_n0:]:
+    _e["var"] = "divisor"
 EL.append(dict(t="cap", paso=7, x=60))
 
 # Paso 8: cables del MODO PROGRAMAR / FOTOS (se quitan después)
@@ -485,10 +489,10 @@ figura(6, 6, "Paso 6 (alternativa) · Servo en lugar de los LEDs", "06b_servo_op
        ["Solo si prefiere la aguja del servo: ponga INDICADOR_LEDS 0 en el programa y NO arme los 3 LEDs.",
         "Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9.   Buzzer: igual que con LEDs.",
         "Ojo: el servo consume ~250 mA al moverse; con la cámara se supera el límite del USB (500 mA)."], var="servo")
-figura(7, 7, "Paso 7 · ESP32-CAM (conexión de USO, queda siempre)", "07_esp32cam.png",
+figura(7, 7, "Paso 7 · ESP32-CAM: solo 3 cables (conexión de USO, queda siempre)", "07_esp32cam.png",
        ["ESP32 5V → riel rojo (+)   ·   ESP32 GND → riel azul (−)   ·   ESP32 IO14 → pin 2 del Arduino (directo)",
-        "Divisor: pin 3 → j50 · resistencia 1 kΩ de h50 a h54 · resistencia 2 kΩ de i54 a i58 · cable de j58 al riel −",
-        "ESP32 IO15 → g54 (el punto medio del divisor)   ·   Capacitor 470 µF entre el riel + y el riel − (columna 60)"])
+        "Capacitor 470 µF entre el riel + y el riel − (columna 60): evita que la cámara se reinicie por caídas de tensión.",
+        "La cámara envía su resultado sola cada 0.3 s (MODO_CONTINUO): no hace falta cable de vuelta ni divisor de tensión."])
 figura(8, 8, "Paso 8 · Cables de los modos PROGRAMAR y FOTOS (se ponen y se quitan)", "08_modo_programar_fotos.png",
        ["Cable RESET del Arduino → riel azul (−): así el Arduino solo «pasa» los datos de la PC a la ESP32-CAM",
         "Pin 0 del Arduino → U0R de la ESP32-CAM   ·   Pin 1 del Arduino → U0T de la ESP32-CAM",

@@ -394,14 +394,20 @@ Clase claseDesdeTexto(const char *s) {
   return C_NINGUNA;
 }
 
-// Protocolo: Arduino -> "INS\n" ; ESP32-CAM -> "CLASE,CONFIANZA,MS\n"  (ej. "RES,0.93,412")
-ResultadoVision consultarCamara() {
+// Clases que conoce el modelo de la camara (bit = Clase). Por defecto todas;
+// la ESP32-CAM lo informa en cada respuesta (si se entreno sin capacitores,
+// la vision no opina sobre un CAP).
+uint8_t clasesVision = 0xFF;
+
+// Protocolo: Arduino -> "INS\n" ; ESP32-CAM -> "CLASE,CONFIANZA,MS[,CONOCIDAS]\n"
+// (ej. "RES,0.93,412,RES|DIO|TRA|NADA"; el 4o campo es opcional)
+ResultadoVision leerCamara() {
   ResultadoVision v = {false, C_NINGUNA, 0, 0};
 #if USAR_CAMARA
   camSerial.listen();
   while (camSerial.available()) camSerial.read();
   camSerial.print(F("\nINS\n"));   // el \n inicial descarta basura previa en la linea
-  char buf[40];
+  char buf[56];
   uint8_t n = 0;
   unsigned long t0 = millis();
   while (millis() - t0 < TIMEOUT_CAMARA_MS) {
@@ -417,10 +423,29 @@ ResultadoVision consultarCamara() {
     char *sConf = strtok(NULL, ",");
     if (c == C_NINGUNA || !sConf) continue;          // linea ajena (ej. log de arranque)
     char *sMs = strtok(NULL, ",");
+    char *sConocidas = strtok(NULL, ",");
     v.ok = true; v.clase = c; v.conf = atof(sConf);
     v.msInferencia = sMs ? atoi(sMs) : 0;
+    if (sConocidas) {
+      clasesVision = 0;
+      for (char *t = strtok(sConocidas, "|"); t; t = strtok(NULL, "|")) {
+        Clase k = claseDesdeTexto(t);
+        if (k != C_NINGUNA) clasesVision |= 1 << k;
+      }
+    } else clasesVision = 0xFF;
     return v;
   }
+#endif
+  return v;
+}
+
+// La ESP32-CAM puede transmitir sin parar (modo continuo, 1 solo cable).
+// SoftwareSerial interrumpe al CPU ~1 ms por byte recibido: se deja de
+// escuchar fuera de la lectura para no alterar los tiempos del ensayo RC.
+ResultadoVision consultarCamara() {
+  ResultadoVision v = leerCamara();
+#if USAR_CAMARA
+  camSerial.stopListening();
 #endif
   return v;
 }
@@ -437,7 +462,9 @@ Estado fusionar(const ResultadoVision &v, const ResultadoElectrico &e, const __F
   if (e.clase == C_ABIERTO)     { motivo = F("Abierto/mal puesto"); return REVISAR; }
   if (e.clase == C_CORTO)       { motivo = F("Cortocircuito");      return REVISAR; }
   if (e.clase == C_TRA && e.valor < HFE_MIN) { motivo = F("hFE bajo: degradado"); return REVISAR; }
-  bool visionOpina = v.ok && v.clase != C_NADA && v.conf >= UMBRAL_NO_CONCL;
+  // La vision solo opina sobre piezas que el modelo aprendio (ej. sin fotos de
+  // capacitores, no puede juzgar un capacitor).
+  bool visionOpina = v.ok && v.clase != C_NADA && v.conf >= UMBRAL_NO_CONCL && (clasesVision >> e.clase & 1);
   if (visionOpina && v.clase != e.clase) { motivo = F("Vision != electrico"); return REVISAR; }
   if (visionOpina && v.conf >= UMBRAL_COINCIDE) motivo = F("Funcional + vision");
   else motivo = F("Funcional (electrico)");
@@ -568,22 +595,63 @@ const __FlashStringHelper *nombreLargo(const ResultadoElectrico &e) {
   }
 }
 
+// ---------------- Valor comercial (cajon) de una resistencia ----------------
+// Las resistencias se fabrican en valores normalizados (serie E24, IEC 60063).
+// Se redondea el valor medido al E24 mas cercano en escala logaritmica: ese es
+// el "cajon" donde guardar la pieza recuperada. Ojo: si la pieza se derivo mas
+// de medio paso (~5 %), el redondeo puede caer en el cajon vecino.
+const uint8_t E24[] PROGMEM = {10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30,
+                               33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91};
+
+float valorComercial(float r) {
+  if (r <= 0) return 0;
+  float dec = 1;                                   // r = m * dec con 10 <= m < 100
+  while (r / dec >= 100) dec *= 10;
+  while (r / dec < 10) dec /= 10;
+  float m = r / dec, mejor = 10, dmin = 1e9;
+  for (uint8_t k = 0; k <= 24; k++) {
+    float e = k < 24 ? pgm_read_byte(&E24[k]) : 100;
+    float d = fabs(log(m / e));
+    if (d < dmin) { dmin = d; mejor = e; }
+  }
+  return mejor * dec;
+}
+
+// "4.7k", "22k", "220", "1M"
+void imprimirCorto(Print &p, float x) {
+  char suf = 0;
+  if (x >= 1e6) { x /= 1e6; suf = 'M'; } else if (x >= 1e3) { x /= 1e3; suf = 'k'; }
+  if (fabs(x - round(x)) < 0.05) p.print((long)round(x)); else p.print(x, 1);
+  if (suf) p.print(suf);
+}
+
+// Inventario de la sesion: piezas aptas y no aptas (se reinicia con 'r')
+unsigned int nAptas = 0, nNoAptas = 0;
+
 // Pantalla de resultado (128x64):
-//   [icono 40x32] nombre / NPN-PNP / valor / camara
-//   terminales | ESTADO (doble tamano) | motivo
+//   [icono 40x32] nombre / NPN-PNP o valor / valor o cajon / camara
+//   terminales + inventario | ESTADO (doble tamano) | motivo
 void mostrarResultado(const ResultadoVision &v, const ResultadoElectrico &e, Estado est,
                       const __FlashStringHelper *motivo, unsigned long ms) {
   oled.clear();
   oled.set1X();
   dibujarIcono(iconoDe(e));
-  const uint8_t X = ICONO_ANCHO + 6;
+  const uint8_t X = ICONO_ANCHO + 4;               // 14 caracteres hasta el borde
   oled.setCursor(X, 0); oled.print(nombreLargo(e));
-  if (e.clase == C_TRA) { oled.setCursor(X, 1); oled.print(e.npn ? F("NPN") : F("PNP")); }
-  oled.setCursor(X, 2);
   switch (e.clase) {
-    case C_RES: case C_CAP: imprimirValor(oled, e); break;
-    case C_DIO: oled.print(F("Vf=")); oled.print(e.valor, 2); oled.print(F(" V")); break;
-    case C_TRA: oled.print(F("hFE=")); oled.print(e.valor, 0); break;
+    case C_RES: {
+      oled.setCursor(X, 1); imprimirValor(oled, e);
+      float nom = valorComercial(e.valor);
+      float desv = (e.valor - nom) / nom * 100;
+      oled.setCursor(X, 2); oled.print(F("Caj ")); imprimirCorto(oled, nom);
+      oled.print(' '); if (desv >= 0) oled.print('+'); oled.print(desv, 1); oled.print('%');
+      break;
+    }
+    case C_CAP: oled.setCursor(X, 2); imprimirValor(oled, e); break;
+    case C_DIO: oled.setCursor(X, 2); oled.print(F("Vf=")); oled.print(e.valor, 2); oled.print(F(" V")); break;
+    case C_TRA:
+      oled.setCursor(X, 1); oled.print(e.npn ? F("NPN") : F("PNP"));
+      oled.setCursor(X, 2); oled.print(F("hFE=")); oled.print(e.valor, 0); break;
     default: break;
   }
   oled.setCursor(X, 3); oled.print(F("Cam: "));
@@ -591,6 +659,10 @@ void mostrarResultado(const ResultadoVision &v, const ResultadoElectrico &e, Est
   else oled.print(F("--"));
   oled.setCursor(0, 4);
   if (e.clase <= C_TRA || e.clase == C_CORTO) imprimirTerminales(oled, e);
+  // inventario alineado a la derecha: "OK12 X3"
+  uint8_t ancho = 6 + (nAptas >= 10) + (nAptas >= 100) + (nNoAptas >= 10) + (nNoAptas >= 100);
+  oled.setCursor(128 - 6 * ancho, 4);
+  oled.print(F("OK")); oled.print(nAptas); oled.print(F(" X")); oled.print(nNoAptas);
   oled.setCursor(0, 5);
   oled.set2X();
   oled.print(est == NO_CONCLUYENTE ? "NO CONCL." : NOMBRE_ESTADO[est]);
@@ -633,6 +705,7 @@ void inspeccionar(bool conVision) {
   const __FlashStringHelper *motivo;
   Estado est = fusionar(v, e, motivo);           // 4)   fusion de decision
   unsigned long ms = millis() - t0;
+  if (est == COINCIDE) nAptas++; else if (est == REVISAR) nNoAptas++;
 
   mostrarResultado(v, e, est, motivo, ms);       //      actuacion
   registrarSerial(v, e, est, motivo, ms);
@@ -646,7 +719,7 @@ void inspeccionar(bool conVision) {
 }
 
 void ayuda() {
-  Serial.println(F("Comandos: i=inspeccion completa | e=solo electrico | v=solo vision | d=diagnostico | h=ayuda"));
+  Serial.println(F("Comandos: i=inspeccion completa | e=solo electrico | v=solo vision | d=diagnostico | r=reiniciar inventario | h=ayuda"));
 }
 
 // ============================================================================
@@ -663,12 +736,12 @@ uint8_t buscarOLED() {
   return 0;
 }
 
-bool pingCamara() {
+bool pingCamaraInterno() {
 #if USAR_CAMARA
   camSerial.listen();
   while (camSerial.available()) camSerial.read();
   camSerial.print(F("\nPING\n"));
-  char buf[16];
+  char buf[56];
   uint8_t n = 0;
   unsigned long t0 = millis();
   while (millis() - t0 < 1500) {
@@ -678,9 +751,18 @@ bool pingCamara() {
     if (ch != '\n') { if (n < sizeof(buf) - 1) buf[n++] = ch; continue; }
     buf[n] = 0; n = 0;
     if (strstr(buf, "PONG")) return true;
+    if (strchr(buf, ',') && claseDesdeTexto(strtok(buf, ",")) != C_NINGUNA) return true;  // modo continuo
   }
 #endif
   return false;
+}
+
+bool pingCamara() {
+  bool ok = pingCamaraInterno();
+#if USAR_CAMARA
+  camSerial.stopListening();
+#endif
+  return ok;
 }
 
 void diagnostico() {
@@ -692,7 +774,7 @@ void diagnostico() {
   else Serial.println(F("NO encontrada -> revise SDA=A4, SCL=A5, VCC y GND"));
   Serial.print(F("ESP32-CAM: "));
 #if USAR_CAMARA
-  Serial.println(cam ? F("OK (responde PONG)")
+  Serial.println(cam ? F("OK (responde)")
                      : F("NO responde -> GPIO14->D2, D3->divisor->GPIO15, GND comun, ESP32 encendida"));
 #else
   Serial.println(F("desactivada (USAR_CAMARA = 0)"));
@@ -713,6 +795,7 @@ void diagnostico() {
 void setup() {
   Serial.begin(115200);
   camSerial.begin(9600);
+  camSerial.stopListening();          // solo escucha al consultar la camara
   pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_LED, OUTPUT);
 #if INDICADOR_LEDS
@@ -750,9 +833,18 @@ void loop() {
   if (digitalRead(PIN_BOTON) == LOW) {
     delay(30);
     if (digitalRead(PIN_BOTON) == LOW) {
+      unsigned long t0 = millis();
       while (digitalRead(PIN_BOTON) == LOW) {}
-      inspeccionar(USAR_CAMARA);
-      armado = false;
+      if (millis() - t0 > 1500) {          // pulsacion larga: reinicia el inventario (util con power bank, sin PC)
+        nAptas = nNoAptas = 0;
+        Serial.println(F("Inventario reiniciado"));
+        oled.clear(); oled.set2X(); oled.setCursor(0, 2); oled.print(F("Inventario"));
+        oled.setCursor(0, 5); oled.print(F("  en cero")); oled.set1X();
+        pitar(1, 300, 0);
+      } else {
+        inspeccionar(USAR_CAMARA);
+        armado = false;
+      }
     }
   }
 
@@ -768,6 +860,7 @@ void loop() {
       Serial.print(v.conf, 2); Serial.print(','); Serial.println(v.msInferencia);
     }
     else if (c == 'd') diagnostico();
+    else if (c == 'r') { nAptas = nNoAptas = 0; Serial.println(F("Inventario reiniciado")); }
     else if (c == 'h') ayuda();
   }
 

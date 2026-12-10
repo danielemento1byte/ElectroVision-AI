@@ -53,14 +53,24 @@ def imagenes_de(carpeta: pathlib.Path):
     return sorted(p for p in carpeta.glob("*") if p.suffix.lower() in EXTENSIONES)
 
 
+MIN_FOTOS = 10   # una clase con menos fotos se deja fuera del modelo
+
+
 def cargar_dataset(raiz: pathlib.Path):
     global CLASES
-    CLASES = list(CLASES_BASE) + ([CLASE_RECHAZO] if imagenes_de(raiz / CLASE_RECHAZO) else [])
+    # Solo entran las clases que tienen fotos: si no tiene capacitores, el
+    # modelo se entrena con RES/DIO/TRA. El Arduino ignora lo que el modelo no
+    # conoce: el ensayo electrico sigue identificando todas las piezas.
+    presentes = [c for c in CLASES_BASE if len(imagenes_de(raiz / c)) >= MIN_FOTOS]
+    omitidas = [c for c in CLASES_BASE if c not in presentes]
+    if omitidas:
+        print(f"   (sin fotos suficientes, se omiten: {', '.join(omitidas)})")
+    if len(presentes) < 2:
+        raise SystemExit(f"[ERROR] Se necesitan al menos 2 clases con {MIN_FOTOS}+ fotos en {raiz}")
+    CLASES = presentes + ([CLASE_RECHAZO] if imagenes_de(raiz / CLASE_RECHAZO) else [])
     X, y = [], []
     for i, c in enumerate(CLASES):
         rutas = imagenes_de(raiz / c)
-        if not rutas:
-            raise SystemExit(f"[ERROR] No hay imagenes en {raiz / c}")
         for p in rutas:
             im = Image.open(p).convert("L")
             if im.size != (IMG, IMG):

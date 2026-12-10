@@ -317,6 +317,9 @@ const fus = [
   ["Diodo + linea ajena y DIO 0.97", [D4148(0, 2)], "[OK] boot\nDIO,0.97,380\n", "COINCIDE", 0],
   ["Diodo + camara responde ERR", [D4148(0, 2)], "ERR,0.00,0\n", "COINCIDE", 0],
   ["R 10k + vision NADA 0.95", [Res(0, 2, 1e4)], "NADA,0.95,300\n", "COINCIDE", 0],
+  // modelo entrenado sin capacitores: la vision no puede juzgar un CAP
+  ["C 100 nF + modelo sin CAP (ve RES 0.95)", [Cap(0, 2, 100e-9)], "RES,0.95,300,RES|DIO|TRA|NADA\n", "COINCIDE", 0],
+  ["R 10k + modelo sin CAP (ve DIO 0.90)", [Res(0, 2, 1e4)], "DIO,0.90,300,RES|DIO|TRA|NADA\n", "REVISAR", 90],
 ];
 for (const [nombre, comp, resp, estado, ang] of fus) {
   montar(comp); respuestaCam = resp;

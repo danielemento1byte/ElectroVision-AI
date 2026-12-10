@@ -27,8 +27,38 @@ Cómo leerla:
 | [10](#parte-10-cargar-el-programa-de-la-esp32-cam) | Cargar el programa de la ESP32-CAM | sí | 20 min |
 | [11](#parte-11-unir-todo-y-comprobar) | Unir todo y comprobar | sí | 10 min |
 | [12](#parte-12-tomar-fotos-entrenar-e-inspeccionar) | Tomar fotos, entrenar e inspeccionar | sí | 2-3 h |
+| [13](#parte-13-la-demostración) | La demostración: con laptop (voz) y con power bank | sí | 10 min |
 
 > Esta guía también está en PDF para imprimir: [INSTALACION.pdf](docs/INSTALACION.pdf).
+
+### Ruta rápida: armado final con el mínimo de cables
+
+Si tiene poco tiempo, arme **esta** configuración. Es la recomendada para la exposición:
+
+| Bloque | Qué lleva | Cables | Dónde está |
+|---|---|---|---|
+| Alimentación | 2 cables del Arduino a los rieles | 2 macho-macho | Paso 1 |
+| Zócalo de 3 terminales (T1, T2, T3) | 3 resistencias 1 kΩ + 3 resistencias 470 kΩ | 9 macho-macho | Pasos 2-4 |
+| Pantalla OLED | — | 4 hembra-macho | Paso 5 |
+| LEDs + buzzer | 3 LEDs, 3 resistencias 330 Ω, buzzer | 5 macho-macho | Paso 6 |
+| Botón *(opcional)* | pulsador | 2 macho-macho | Paso 6 |
+| Cámara ESP32-CAM | capacitor 470 µF | **3** hembra-macho | Paso 7 |
+| **Total que queda siempre** | | **16 macho-macho + 7 hembra-macho** (18 con botón) | |
+
+Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporalmente** 3 cables más y un puente (Parte 9); después se quitan.
+
+**¿Hace falta el botón?** No: el inspector mide solo cuando detecta una pieza en el zócalo. El botón sirve para dos cosas:
+- **pulsación corta:** repite la medición sin sacar la pieza;
+- **pulsación larga (más de 1.5 s):** pone el inventario en cero (la OLED dice «Inventario en cero»). Útil cuando usa **power bank**, sin PC.
+
+**Orden de trabajo (≈ 3 h en total):**
+1. Instalar los programas (Parte 3) y cargar el programa del Arduino con la cámara desactivada, `USAR_CAMARA 0` (Parte 7). **Pruebe el zócalo con piezas antes de seguir.**
+2. Conectar la cámara con sus 3 cables (Parte 8) y cargar su programa (Parte 10).
+3. Tomar fotos de sus piezas y entrenar (Parte 12): RES, TRA, DIO y NADA. Sin capacitores no pasa nada.
+4. Cargar el modelo, volver al modo USO y poner `USAR_CAMARA 1` (Partes 11 y 12.3).
+5. Ensayar la demostración (Parte 13).
+
+> **Plan B:** si la cámara no queda lista a tiempo, deje `USAR_CAMARA 0`. El inspector funciona completo con el circuito; la OLED muestra «Cam: --».
 
 ---
 
@@ -44,15 +74,15 @@ Cómo leerla:
 | 1 | **ESP32-CAM** (AI-Thinker) *(solo versión completa)* | placa pequeña negra con una cámara unida por un cable plano |
 | 1 | **Servo SG90** *(opcional, en lugar de los LEDs)* | motorcito azul con cable de 3 colores |
 | 1 | **Buzzer activo** | cilindro negro con una pata más larga |
-| 1 | **Pulsador** (botón de 4 patas) *(opcional)* | cuadradito con un botón redondo |
-| 4 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
+| 1 | **Pulsador** (botón de 4 patas) *(opcional: repetir la medición o, con pulsación larga, poner el inventario en cero)* | cuadradito con un botón redondo |
+| 3 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
 | 3 | Resistencia **470 kΩ** (o **1 MΩ** si su kit no trae 470 kΩ) | ver colores en la Parte 2 |
-| 1 | Resistencia **2 kΩ** (o 1 kΩ más; vea el Paso 7) *(solo con cámara)* | ver colores en la Parte 2 |
 | 1 | Capacitor electrolítico **470 µF** (o 100 µF) *(solo con cámara)* | cilindro con una franja blanca (−) |
-| 16 | Cables **macho-macho** (19 con cámara) | puntas de metal en ambos extremos |
-| 4 | Cables **hembra-macho** (10 con cámara, más 1 hembra-hembra) | un extremo con hueco (se enchufa en un pin), otro con punta |
+| 16 | Cables **macho-macho** (17 con cámara) | puntas de metal en ambos extremos |
+| 4 | Cables **hembra-macho** (9 con cámara, más 1 hembra-hembra) | un extremo con hueco (se enchufa en un pin), otro con punta |
 | — | Para el soporte de la cámara: cartón grueso o una regla, cinta adhesiva | |
-| — | Piezas para probar: resistencias, diodos (1N4007), LED, capacitores, transistores (2N2222) | |
+| — | Piezas para probar: resistencias, diodos (1N4007), LED, capacitores, transistores (2N2222 o BC548/BC558) | |
+| 1 | *(opcional)* **Power bank** con cable USB del Arduino | para usarlo sin PC (Parte 13) |
 
 **No necesita** la base ESP32-CAM-MB (si la tiene, sirve como atajo; vea la Parte 10).
 
@@ -62,7 +92,7 @@ Cómo leerla:
 |---|---|---|---|
 | **Mínima**: zócalo + OLED (sin LEDs ni buzzer) | 9 | 4 | dibujo, nombre, valor y veredicto en la pantalla |
 | **Básica recomendada**: + LEDs y buzzer | 16 | 4 | lo anterior + LED de color y pitido |
-| **Completa**: + cámara | 19 | 10 (+1 hembra-hembra) | lo anterior + comparación con la cámara |
+| **Completa**: + cámara | 17 | 9 (+1 hembra-hembra) | lo anterior + comparación con la cámara |
 
 En la versión mínima no use los rieles: salte el Paso 1 y conecte la OLED directo al Arduino (vea la nota del Paso 5).
 
@@ -288,7 +318,12 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 | ☐ | buzzer: pata corta | — | **h36** |
 | ☐ | cable | pin **8** del Arduino | **j33** |
 | ☐ | cable | **j36** | riel azul (−) |
-> **El botón es opcional** y no está en el dibujo: el inspector mide solo cuando detecta una pieza en el zócalo. Si igual quiere el botón (para repetir una medición sin sacar la pieza): póngalo **sobre el canal del centro** con patas en **e43, e45, f43, f45**, un cable del pin **12** a **a43** y otro de **j45** al riel azul (−).
+> **El botón es opcional** y no está en el dibujo: el inspector mide solo cuando detecta una pieza en el zócalo. Si igual lo quiere: póngalo **sobre el canal del centro** con patas en **e43, e45, f43, f45**, un cable del pin **12** a **a43** y otro de **j45** al riel azul (−). No lleva resistencia: el Arduino usa la suya interna.
+>
+> | Pulsación | Qué hace |
+> |---|---|
+> | corta | mide la pieza que está en el zócalo |
+> | larga (más de 1.5 s) | pone el inventario en cero (OK0 X0) |
 
 > **¿Prefiere el servo (aguja) en lugar de los LEDs?** No arme los 3 LEDs; conecte el servo como en el dibujo de abajo y en la Parte 7 ponga `INDICADOR_LEDS 0`. Ojo: el servo consume ~250 mA al moverse y, con la cámara conectada, el total pasa los 500 mA del USB (la cámara se reinicia).
 >
@@ -342,6 +377,20 @@ Pruebe también:
 
 *Pantallas reales del programa, generadas por el banco de pruebas del emulador: el dibujo del componente, su nombre, el valor medido, sus patas y el veredicto.*
 
+Cómo leer la pantalla:
+
+| Fila | Ejemplo | Qué es |
+|---|---|---|
+| 1 | `RESISTENCIA` | tipo de pieza, junto a su dibujo |
+| 2 | `21.63 kohm` | valor medido (en transistores: NPN o PNP) |
+| 3 | `Caj 22k -1.7%` | **cajón**: el valor comercial más cercano (serie E24) y cuánto se aleja de él. Guarde la pieza en ese cajón |
+| 4 | `Cam: RES 0.93` | lo que ve la cámara y su confianza (`--` si no hay cámara) |
+| 5 | `T1-T3   OK5 X2` | patas usadas · **inventario**: 5 aptas, 2 no aptas en esta sesión |
+| 6 | `COINCIDE` | veredicto |
+| 7 | `Funcional (electrico)` | motivo |
+
+El inventario se pone en cero con `r` en el Monitor Serie o con una pulsación larga del botón.
+
 **Inspeccionar piezas recuperadas (versión básica):** simplemente inserte la pieza en el zócalo; en unos segundos el Arduino la mide solo (o pulse el botón, si lo puso). Mire el LED:
 
 | LED | Buzzer | Resultado | Qué hacer con la pieza |
@@ -385,20 +434,13 @@ Use cables **hembra-macho** (lado hembra en la ESP32-CAM):
 | ☐ | cable | ESP32-CAM **5V** | riel rojo (+) |
 | ☐ | cable | ESP32-CAM **GND** (el que está junto a 5V) | riel azul (−) |
 | ☐ | cable | ESP32-CAM **IO14** | pin **2** del Arduino |
-| ☐ | cable | ESP32-CAM **IO15** | agujero **g54** |
-| ☐ | cable macho-macho | pin **3** del Arduino | agujero **j50** |
-| ☐ | resistencia **1 kΩ** | **h50** | **h54** |
-| ☐ | resistencia **2 kΩ** | **i54** | **i58** |
-| ☐ | cable | **j58** | riel azul (−) |
 | ☐ | capacitor **470 µF** | pata **larga** en el riel rojo (+), pata de la **franja** en el riel azul (−), por la columna 60 | |
 
-**¿Por qué el divisor de dos resistencias?** El Arduino envía 5 V por el pin 3, pero la ESP32-CAM solo aguanta 3.3 V. Las resistencias bajan la tensión:
+**Solo 3 cables.** La cámara envía sola su resultado al Arduino cada 0.3 s (`MODO_CONTINUO`), por un único cable de datos: **IO14 → pin 2**. El Arduino no necesita pedírselo, así que no hace falta el cable de vuelta (pin 3 → IO15) ni el divisor de tensión que lo protegía. La señal va de 3.3 V (ESP32) a 5 V (Arduino): el Arduino lee 3.3 V como "1" lógico, sin riesgo.
 
-![Divisor](docs/img/07b_divisor.png)
-
-> **Si no tiene una de 2 kΩ:** ponga dos de 1 kΩ seguidas: una de **i54 a i58**, otra de **g58 a g62**, y el cable al riel (−) desde **j62** en vez de j58.
+> **El capacitor tiene polaridad:** la pata larga va al (+). Al revés puede dañarse. Sirve para que la cámara no se reinicie cuando su consumo sube de golpe.
 >
-> **El capacitor tiene polaridad:** la pata larga va al (+). Al revés puede dañarse.
+> *(Opcional, solo si quiere que el Arduino también le hable a la cámara: pin 3 → resistencia 1 kΩ → IO15, con 2 kΩ de IO15 a GND. Baja 5 V a 3.3 V, que es lo máximo que aguanta la ESP32-CAM. No hace falta para este proyecto.)*
 
 ---
 
@@ -455,12 +497,12 @@ La ESP32-CAM no tiene USB propio, así que **usa el USB del Arduino** para habla
 3. Abra `ElectroVision_ArduinoUno.ino`, ponga **`#define USAR_CAMARA 1`**, elija **Arduino Uno** y su COM en el IDE, y **Suba** el programa.
 4. Abra el Monitor Serie (115200), escriba `d` y pulse **Enter**.
 
-✅ **Prueba:** aparecen `OLED: OK` y **`ESP32-CAM: OK (responde PONG)`**.
+✅ **Prueba:** aparecen `OLED: OK` y **`ESP32-CAM: OK`**.
 
 Si dice `ESP32-CAM: NO responde`:
-- revise que **IO14 vaya al pin 2** y que el **pin 3 vaya al divisor** (es fácil cruzarlos);
-- revise que **IO15 esté en g54**;
-- revise que la ESP32-CAM tenga **5V y GND**.
+- revise que **IO14 vaya al pin 2** (no al 3);
+- revise que la ESP32-CAM tenga **5V y GND**, y que el GND sea el mismo riel del Arduino;
+- espere unos segundos después de enchufar (la cámara tarda en arrancar) y vuelva a escribir `d`.
 
 ---
 
@@ -475,6 +517,7 @@ Si dice `ESP32-CAM: NO responde`:
 4. Pestaña **2 · Dataset**:
    - elija la clase (**RES**, **CAP**, **DIO** o **TRA**), ponga una pieza en el zócalo y pulse para tomar fotos. Gire o mueva un poco la pieza entre foto y foto;
    - meta: **150 a 250 fotos por clase**, con varias piezas distintas de cada tipo;
+   - **¿No tiene alguna clase?** (por ejemplo, ningún capacitor): no tome fotos de esa clase. El entrenamiento la omite, la cámara le avisa al Arduino qué clases conoce, y el Arduino no usa la cámara para juzgar esas piezas (las sigue midiendo el circuito). Con 2 transistores, tome sus fotos girándolos y por ambos lados; los LEDs cuentan como **DIO**;
    - clase **NADA**: unas **80 fotos** del zócalo vacío o con la pieza tapada con la mano;
    - guarde aparte unas piezas **sin fotografiarlas**: serán las de las pruebas finales.
 
@@ -493,7 +536,8 @@ Repita la **Parte 10** completa (modo PROGRAMAR, Subir, quitar el puente). Ahora
 1. ⛔ Desenchufe y ponga el **modo USO** (sin cables magenta). 🔌 Enchufe.
 2. Abra el panel (**`INICIAR_PANEL.bat`**). En **4 · Diagnóstico** conecte **Arduino Uno** con su COM.
 3. Pestaña **1 · Inspección**: elija la **clase real** de la pieza y el **resultado esperado**, y pulse **Inspeccionar ahora**. También puede simplemente insertar la pieza o pulsar el botón físico.
-4. Cada resultado queda en `python\pruebas_FECHA.csv` y el panel calcula la exactitud y las matrices de confusión para el informe.
+4. **Voz (modo Jarvis):** con la casilla **Voz** marcada, la laptop dice cada resultado en voz alta (por ejemplo: *"Resistencia de 21 coma 6 kiloohmios. Cajón de 22 kiloohmios. Pieza apta para reutilizar."*). Pulse **Probar voz** antes de la exposición y suba el volumen. Usa la voz de Windows: no necesita Internet.
+5. Cada resultado queda en `python\pruebas_FECHA.csv` y el panel calcula la exactitud y las matrices de confusión para el informe.
 
 Qué significa cada resultado:
 
@@ -532,7 +576,7 @@ La que decide es la medición eléctrica. Si la cámara no responde o no está s
 | ESP32-CAM se reinicia sola (`Brownout`) | Revise el capacitor de 470 µF; pruebe otro puerto USB de la PC o un hub con alimentación |
 | `OLED: NO encontrada` | SDA y SCL invertidos (SDA = A4, SCL = A5) o falta VCC/GND |
 | La OLED muestra basura | Es de 1.3": ponga `OLED_SH1106 1` |
-| `ESP32-CAM: NO responde` | IO14→pin 2, pin 3→divisor→IO15, GND común, `USAR_CAMARA 1`, modo USO |
+| `ESP32-CAM: NO responde` | IO14→pin 2, GND común, `USAR_CAMARA 1`, modo USO; espere a que la cámara arranque |
 | Las resistencias medidas saltan | Contactos flojos: empuje bien las patas en la protoboard |
 | Siempre da NO CONCLUYENTE | Patas sucias u oxidadas, o la pieza no toca bien los agujeros a8/a18 |
 | Piezas sanas salen REVISAR «Vision != electrico» | La cámara está mal entrenada o la luz cambió: vuelva a entrenar, o ponga `USAR_CAMARA 0` |
@@ -542,3 +586,36 @@ La que decide es la medición eléctrica. Si la cámara no responde o no está s
 > **Seguridad:** el zócalo trabaja a 5 V y menos de 5 mA. **Nunca** inserte capacitores cargados ni conecte el zócalo a un circuito encendido.
 
 Para la explicación técnica (cómo mide y por qué se eligió cada cosa), vea el [README](README.md). Los dibujos se generan con [`docs/diagramas.py`](docs/diagramas.py).
+
+---
+
+## Parte 13: la demostración
+
+### 13.1 Con laptop: panel y voz
+1. Modo **USO**, Arduino por USB a la laptop, `INICIAR_PANEL.bat`, conecte **Arduino Uno** en la pestaña 4.
+2. Pestaña 1: marque **Voz (modo Jarvis)**, pulse **Probar voz** y suba el volumen.
+3. Inserte piezas una a una. Para cada una: la OLED dibuja la pieza, el LED da el veredicto, el buzzer pita y la laptop lo dice en voz alta.
+
+### 13.2 Sin PC: power bank
+1. Desenchufe el USB de la laptop y enchufe el Arduino al **power bank**.
+2. Funciona igual, sin panel ni voz: OLED, LEDs, buzzer e inventario. La cámara también funciona (el power bank da sus 500 mA o más).
+3. Con el botón (pulsación larga) ponga el inventario en cero antes de empezar.
+
+> Algunos power banks se apagan solos si el consumo es bajo. Si el suyo se apaga a los pocos segundos, use otro o deje la cámara conectada (sube el consumo).
+
+### 13.3 Guion sugerido (3 minutos)
+1. **El problema:** los aparatos desechados (RAEE) tienen piezas que todavía sirven, pero nadie sabe cuáles; probarlas una a una con multímetro es lento y exige saber electrónica.
+2. **Resistencia sana:** el aparato la reconoce, mide su valor, dice en qué cajón va y la marca apta.
+3. **Transistor:** reconoce si es NPN o PNP (aunque se vean iguales), cuáles son sus patas y su ganancia.
+4. **Diodo o LED:** los distingue por su caída de tensión.
+5. **Pieza mala o en corto:** LED amarillo, no apta.
+6. **La cámara:** muestra en la OLED lo que ve («Cam: RES 0.93») y avisa si la pieza no es lo que parece.
+7. **Inventario:** al final la pantalla muestra cuántas piezas se recuperaron.
+
+### 13.4 Revisión antes de salir de casa
+- ☐ El programa del Arduino cargado con `USAR_CAMARA` en el valor que va a usar (1 con cámara, 0 sin cámara).
+- ☐ Los cables de modo PROGRAMAR/FOTOS **quitados** y el puente IO0 ↔ GND quitado.
+- ☐ Probadas al menos una resistencia, un diodo y un transistor.
+- ☐ Laptop con el panel funcionando y la voz probada; power bank cargado.
+- ☐ Piezas de demostración separadas: resistencias de varios valores, los 2 transistores, un diodo, un LED y una pieza mala (por ejemplo, una resistencia partida o un LED quemado).
+- ☐ Cinta adhesiva para asegurar los cables de la cámara durante el transporte.

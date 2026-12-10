@@ -7,7 +7,9 @@ UNI, FIIS. Electricidad y Electrónica Industrial TE501V, 2026-2.
 |---|---|---|---|
 | **Básico** | Arduino Uno/Nano, 3 × 1 kΩ, 3 × 470 kΩ, 3 LEDs + 330 Ω, buzzer | 109 mA | ≈ S/ 40–55 |
 | + pantalla | OLED I2C (dibuja el símbolo del componente, su nombre, valor y patas) | 129 mA | ≈ S/ 55–70 |
-| Completo | + ESP32-CAM (aspecto vs. función) | 289 mA | ≈ S/ 95–120 |
+| Completo | + ESP32-CAM con 3 cables (aspecto vs. función) | 289 mA | ≈ S/ 95–120 |
+
+Funciona conectado a la laptop (panel con **voz**: dice cada resultado en voz alta) o solo con un **power bank** (OLED, LEDs, buzzer e inventario).
 
 | Resultado | LED | Significado |
 |---|---|---|
@@ -36,13 +38,17 @@ pruebas/
 ```
 
 **Lo que ya está verificado en la PC (sin hardware):**
-- El firmware del Arduino compila (21.2 KB con LEDs y los dibujos de la OLED, 65 % de flash; cabe en un Nano) y el `.hex` real pasó **48/48 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
+- El firmware del Arduino compila (23 KB con LEDs, dibujos de la OLED, cajón comercial e inventario, 71 % de flash; cabe en un Nano) y el `.hex` real pasó **50/50 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
 - El circuito está optimizado por análisis: el cambio de R_L a R_H se hace en √(R_L·R_H) ≈ 21.9 kΩ (el firmware lo calcula solo), lo que baja el peor error de cuantización de 4.4 % a 2.3 %. Ver [docs/img/an_error_resistencia.png](docs/img/an_error_resistencia.png) y [docs/img/an_corriente.png](docs/img/an_corriente.png).
-- El montaje usa el mínimo de cables: cada media columna de la protoboard es el nodo de un terminal (pin A, 1 kΩ y 470 kΩ entran en la misma media columna), así que cada terminal lleva 3 cables y ningún puente. El básico pasó de 28 a 20 cables (13 en la versión mínima con solo la OLED), con el mismo circuito eléctrico.
+- El montaje usa el mínimo de cables: cada media columna de la protoboard es el nodo de un terminal (pin A, 1 kΩ y 470 kΩ entran en la misma media columna), así que cada terminal lleva 3 cables y ningún puente. El básico pasó de 28 a 20 cables (13 en la versión mínima con solo la OLED), con el mismo circuito eléctrico. Con la cámara son 23 cables fijos (16 macho-macho + 7 hembra-macho).
+- La ESP32-CAM se conecta con **3 cables** (5V, GND, GPIO14 → D2): envía su clasificación sola cada 0.3 s (`MODO_CONTINUO`), sin cable de vuelta ni divisor. Si el modelo se entrena sin fotos de una clase (por ejemplo, sin capacitores), la cámara le informa al Arduino qué clases conoce y el Arduino no la usa para juzgar las demás.
+- Para cada resistencia la OLED muestra el **cajón**: el valor comercial E24 más cercano y la desviación ("Caj 22k −1.7 %"), y lleva el **inventario** de la sesión ("OK12 X3" = 12 aptas, 3 no aptas; `r` lo reinicia).
 - La OLED dibuja el símbolo de circuito de la pieza detectada (resistencia, capacitor, diodo, LED, NPN, PNP, corto, abierto). Los 9 dibujos ocupan 1.4 KB de flash y **0 bytes de RAM**: se escriben directo en la memoria de la pantalla, sin buffer. Las pantallas de [docs/img/oled_pantallas.png](docs/img/oled_pantallas.png) son las que dibuja el firmware real en el emulador.
 - El firmware de la ESP32-CAM compila con y sin modelo entrenado.
 - El motor `cnn_int8.h` compilado en C da **exactamente** los mismos números (int32) que la simulación entera de Python (50/50 imágenes, modelo de 5 clases con confianza calibrada).
 - El panel funciona de punta a punta en modo `--demo` (conexión, fotos, entrenamiento con curva en vivo, inspecciones y matrices).
+- **Voz (modo Jarvis):** el panel dice cada resultado en español con la síntesis de voz de Windows, sin Internet: *"Transistor N P N, ganancia 205. Pieza apta para reutilizar."* Probado en modo demo.
+- El entrenamiento funciona aunque falte una clase (probado sin capacitores, con RES/DIO/TRA/NADA), y el firmware de la ESP32-CAM compila con ese modelo.
 - Consumo medido: panel ≈ 30 MB de RAM; entrenamiento con 1250 fotos ≈ 190 MB de RAM y ~1.2 núcleos, con prioridad baja. Apto para una PC de 2 GB.
 - Windows Defender: **sin amenazas** en la carpeta del proyecto. El código no se conecta a Internet: el panel solo escucha en `127.0.0.1`.
 
@@ -70,6 +76,18 @@ En resumen:
 | USO | quitados | quitado | inspeccionar y cargar el programa del Arduino |
 
 4. Doble clic en **`INICIAR_PANEL.bat`**: tome fotos (modo FOTOS), entrene, cargue el modelo (modo PROGRAMAR) e inspeccione (modo USO). Con `INICIAR_PANEL.bat --demo` el panel funciona sin hardware, con datos simulados.
+5. Para la exposición: marque **Voz** en la pestaña 1 del panel, o desconecte la laptop y use un power bank. La guía trae un guion de demostración y una lista de revisión (Parte 13).
+
+**Armado final recomendado (mínimo de cables):**
+
+| Bloque | Cables |
+|---|---|
+| Alimentación (Arduino → rieles) | 2 macho-macho |
+| Zócalo T1, T2, T3 (3 × 1 kΩ + 3 × 470 kΩ) | 9 macho-macho |
+| OLED | 4 hembra-macho |
+| 3 LEDs + buzzer | 5 macho-macho |
+| ESP32-CAM (5V, GND, GPIO14 → D2) + capacitor 470 µF | 3 hembra-macho |
+| Botón *(opcional)* | 2 macho-macho |
 
 Para actualizar una copia descargada con Git:
 ```powershell
@@ -88,10 +106,9 @@ git pull
 | 1 | ESP32-CAM AI-Thinker (OV2640) | *opcional*; se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
 | 1 | Micro servo SG90 | *opcional*, en lugar de los LEDs (`INDICADOR_LEDS 0`); consume hasta 250 mA al moverse |
 | 1 | Buzzer **activo** 5 V | si el suyo es pasivo ponga `BUZZER_PASIVO 1` |
-| 1 | Pulsador *(opcional)* | botón INSPECCIONAR; sin él, el inspector mide al detectar la pieza |
+| 1 | Pulsador *(opcional)* | pulsación corta = medir; pulsación larga (> 1.5 s) = inventario en cero. Sin él, el inspector mide al detectar la pieza |
 | 3 | Resistencia **1 kΩ** | R_L del probador (una por terminal) |
 | 3 | Resistencia **470 kΩ** o **1 MΩ** | R_H del probador. Los kits suelen traer 1 MΩ: sirve, ver Paso 1. Las 6 pueden salir de tarjetas desechadas: mídalas con multímetro y escriba su valor real |
-| 1 + 1 | Resistencias 1 kΩ y 2 kΩ (o 2 × 1 kΩ en serie) | divisor 5 V → 3.3 V (Arduino TX → ESP32 RX) |
 | 1 | Protoboard + cables | los 3 terminales T1, T2, T3 son 3 medias columnas de la protoboard (8, 13 y 18): las resistencias entran directo, sin puentes |
 | 1 | Capacitor electrolítico 470 µF (o 100 µF) | entre 5 V y GND de la ESP32-CAM |
 | 1 | Luz blanca fija (LED o lámpara) y fondo mate | la misma luz al capturar y al usar |
@@ -127,7 +144,7 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 | Señal | Desde | Hacia | Acondicionamiento |
 |---|---|---|---|
 | UART visión | ESP32-CAM **GPIO14** (TX) | Arduino **D2** (RX) | directo (3.3 V es "1" para el ATmega) |
-| UART comando | Arduino **D3** (TX) | ESP32-CAM **GPIO15** (RX) | **1 kΩ en serie + 2 kΩ a GND** (5 V → 3.3 V) |
+| UART comando *(opcional)* | Arduino **D3** (TX) | ESP32-CAM **GPIO15** (RX) | solo si se quiere que el Arduino pida la foto: **1 kΩ en serie + 2 kΩ a GND** (5 V → 3.3 V). Con `MODO_CONTINUO` (por defecto) la cámara envía sola y no hace falta |
 | OLED | SDA / SCL | Arduino **A4 / A5** | VCC a 5 V (o 3.3 V), GND |
 | LED verde / amarillo / rojo | ánodo (pata larga) | Arduino **D9 / A3 / D13** | cada uno con **330 Ω** en serie; cátodo a GND (≈ 9 mA) |
 | Servo SG90 (opcional, en vez de LEDs) | señal (naranja) | Arduino **D9** | rojo a 5 V, marrón a GND; `INDICADOR_LEDS 0` |
@@ -170,7 +187,7 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
 3. Cargue el programa y abra el Monitor Serie a **115200**. Al encender sale el **diagnóstico** (también con `d`):
    ```
    OLED: OK en 0x3C
-   ESP32-CAM: NO responde -> GPIO14->D2, D3->divisor->GPIO15, GND comun, ESP32 encendida
+   ESP32-CAM: NO responde -> GPIO14->D2, GND comun, ESP32 encendida
    Zocalo: vacio
    ```
 4. Escriba `e` (ensayo solo eléctrico) con una resistencia de 10 kΩ, un 1N4007, un capacitor de 100 nF y un 2N2222. El OLED dibuja el símbolo del componente y muestra algo como `RESISTENCIA 9.98 kohm`, `DIODO Vf=0.62 V A:T1 K:T3`, `CAPACITOR 101.3 nF` o `TRANSISTOR NPN hFE=180 B:T2 C:T1 E:T3`.
@@ -191,7 +208,7 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
    - **Modo PROGRAMAR** (Arduino como puente USB): cable de RESET del Uno a GND; Uno pin 0 (RX) → ESP32 U0R; Uno pin 1 (TX) → ESP32 U0T; puente IO0 → GND. En el IDE elija el **COM del Arduino**. Pulse RST en la ESP32-CAM, cargue, quite el puente IO0 y pulse RST.
    - **Con base ESP32-CAM-MB** (solo la primera vez, antes de montarla): conéctela por USB y cargue. La base tapa los pines, así que después hay que sacarla para cablearla.
 3. Cargue `ElectroVision_ESP32CAM.ino`. En el Monitor Serie (115200) debe salir `MODO PRUEBA DE CONEXION` (aún no hay modelo) y `[OK] ... lista`.
-4. Conecte la UART al Arduino (tabla de arriba) y escriba `d` en el Monitor del Arduino: debe decir `ESP32-CAM: OK (responde PONG)`. Con `i` verá la clase simulada con confianza 0.50; como es menor que 0.55 se ignora y decide solo el ensayo eléctrico (correcto: aún no hay modelo).
+4. Conecte GPIO14 → D2 y el GND común (tabla de arriba) y escriba `d` en el Monitor del Arduino: debe decir `ESP32-CAM: OK (responde)`. Con `i` verá la clase simulada con confianza 0.50; como es menor que 0.55 se ignora y decide solo el ensayo eléctrico (correcto: aún no hay modelo).
 
 ### Paso 3: capturar el dataset
 ESP32-CAM en **modo FOTOS** (se usa el COM del Arduino), fija en su soporte sobre el zócalo, con la iluminación definitiva. Lo más fácil es la pestaña **2 · Dataset** del panel; por consola:
@@ -248,6 +265,7 @@ Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la 
 | `e` | solo ensayo eléctrico | `p` | clasifica e imprime las 4 probabilidades |
 | `v` | solo visión | `t` | autoprueba del modelo |
 | `d` | diagnóstico de conexiones | `h` | ayuda |
+| `r` | inventario en cero (también: botón, pulsación larga) | | |
 | `h` | ayuda | | |
 
 ## 7. Problemas frecuentes
@@ -256,7 +274,7 @@ Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la 
 |---|---|
 | `OLED: NO encontrada` | SDA/SCL invertidos (A4 = SDA, A5 = SCL) o falta VCC/GND |
 | OLED con basura o desplazada 2 píxeles | es SH1106: ponga `OLED_SH1106 1` |
-| `ESP32-CAM: NO responde` | TX/RX cruzados, falta el GND común, falta el divisor en GPIO15 o la ESP32 está apagada |
+| `ESP32-CAM: NO responde` | GPIO14 no va a D2, falta el GND común o la ESP32 está apagada o todavía arrancando |
 | ESP32-CAM se reinicia al capturar | fuente débil: revise el capacitor de 470 µF; use otro puerto USB o un hub con alimentación |
 | `Camara OV2640 no iniciada` | cable plano de la cámara mal insertado |
 | `Autoprueba CNN: ... DISTINTA` | `modelo_cnn.h` y `cnn_int8.h` no corresponden: vuelva a entrenar y copie ambos |

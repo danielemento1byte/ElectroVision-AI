@@ -45,6 +45,7 @@ main { padding: 20px 28px 40px; max-width: 1360px; margin: 0 auto; }
 /* ---------- controles ---------- */
 .fila-controles { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .fila-controles label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--tinta-2); }
+.fila-controles label.voz span { display: flex; align-items: center; gap: 6px; }
 .crece { flex: 1 1 220px; }
 select, input { font: inherit; padding: 8px 10px; border: 1px solid #cfcdc5; border-radius: 8px;
   background: var(--superficie); color: var(--tinta); min-height: 38px; }

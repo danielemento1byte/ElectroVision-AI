@@ -204,6 +204,86 @@ $("#b-inspeccionar").addEventListener("click", (ev) => conBoton(ev.target, async
   await guardarEtiqueta(); await api("/api/arduino", { cmd: "i" }); aviso("Inspeccionando… (≈ 2–4 s)");
 }));
 
+// ----------------------------------------------------------------- voz (modo Jarvis)
+// Usa la sintesis de voz que ya trae el navegador (sin Internet ni instalar
+// nada). Dice el tipo de pieza, su valor, el cajon y si sirve.
+const E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91, 100];
+function numeroHablado(x) {
+  const r = x >= 100 ? Math.round(x) : x >= 10 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
+  return String(r).replace(".", " coma ");
+}
+function ohmiosHablados(r) {
+  if (r >= 1e6) return `${numeroHablado(r / 1e6)} megaohmios`;
+  if (r >= 1e3) return `${numeroHablado(r / 1e3)} kiloohmios`;
+  return `${numeroHablado(r)} ohmios`;
+}
+function valorComercial(r) {
+  let dec = 1;
+  while (r / dec >= 100) dec *= 10;
+  while (r / dec < 10) dec /= 10;
+  const m = r / dec;
+  const e = E24.reduce((a, b) => (Math.abs(Math.log(m / b)) < Math.abs(Math.log(m / a)) ? b : a));
+  return e * dec;
+}
+function frasePieza(f) {
+  const num = parseFloat((f.valor.match(/-?[\d.]+/) || [])[0]);
+  const unidad = (f.valor.match(/Mohm|kohm|ohm|uF|nF/) || [""])[0];
+  switch (f.electrico) {
+    case "RES": {
+      const r = num * ({ Mohm: 1e6, kohm: 1e3, ohm: 1 }[unidad] || 1);
+      return `Resistencia de ${ohmiosHablados(r)}. Cajón de ${ohmiosHablados(valorComercial(r))}.`;
+    }
+    case "CAP": return `Capacitor de ${numeroHablado(num)} ${unidad === "uF" ? "microfaradios" : "nanofaradios"}.`;
+    case "DIO": {
+      const vf = parseFloat((f.valor.match(/Vf=([\d.]+)/) || [])[1]);
+      return `${vf >= 1.5 ? "LED" : "Diodo"}, con caída de ${numeroHablado(vf)} voltios.`;
+    }
+    case "TRA": {
+      const tipo = /PNP/.test(f.valor) ? "P N P" : "N P N";
+      const hfe = (f.valor.match(/hFE=([\d.]+)/) || [])[1];
+      return `Transistor ${tipo}, ganancia ${hfe}.`;
+    }
+    case "CORTO": return "Cortocircuito.";
+    case "ABIERTO": return "No detecto conducción: pieza abierta o mal puesta.";
+    default: return "No pude identificar la pieza.";
+  }
+}
+function fraseResultado(f) {
+  let s = frasePieza(f) + " ";
+  if (f.estado === "COINCIDE") {
+    s += "Pieza apta para reutilizar.";
+    if (/vision/i.test(f.motivo)) s += " La cámara lo confirma.";
+  } else if (f.estado === "REVISAR") {
+    s += "Pieza no apta.";
+    if (/hFE/.test(f.motivo)) s += " Ganancia baja: transistor degradado.";
+    else if (/Vision/.test(f.motivo)) s += " La cámara ve otro tipo de pieza.";
+  } else s += "Resultado no concluyente. Vuelva a insertarla.";
+  return s;
+}
+function vozEspanol() {
+  const voces = speechSynthesis.getVoices();
+  return voces.find((v) => v.lang === "es-PE") || voces.find((v) => v.lang === "es-MX" || v.lang === "es-US") ||
+         voces.find((v) => v.lang.startsWith("es")) || null;
+}
+function hablar(texto) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(texto);
+  const v = vozEspanol();
+  if (v) u.voice = v;
+  u.lang = v ? v.lang : "es-ES"; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+const vozOn = $("#voz-on");
+vozOn.checked = localStorage.getItem("voz") !== "0";
+vozOn.addEventListener("change", () => localStorage.setItem("voz", vozOn.checked ? "1" : "0"));
+$("#b-voz-prueba").addEventListener("click", () => {
+  hablar("Sistema ElectroVision en línea. Inserte un componente.");
+  if ("speechSynthesis" in window && !vozEspanol())
+    aviso("No hay voz en español instalada: Windows usará otra. Agréguela en Configuración → Hora e idioma → Voz.", true);
+});
+if ("speechSynthesis" in window) speechSynthesis.getVoices();   // carga la lista de voces
+
 // ----------------------------------------------------------------- dataset
 function dataset(info) {
   barras($("#ds-barras"), Object.entries(info).map(([c, d]) => [c, d.n]),
@@ -333,6 +413,7 @@ function conectarEventos() {
     else if (d.tipo === "linea") consolaLinea(`[${d.origen}] ${d.texto}`);
     else if (d.tipo === "inspeccion") {
       estado.inspecciones.push(d.fila); ultimo(d.fila); resumen(d.resumen); historialTabla(estado.inspecciones.slice(-50));
+      if (vozOn.checked) hablar(fraseResultado(d.fila));
     } else if (d.tipo === "entreno") {
       if (d.fase === "inicio") { entrenando(true); totalEpocas = d.epocas; }
       if (d.fase === "log") logLinea(d.texto);

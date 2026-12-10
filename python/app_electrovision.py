@@ -379,9 +379,10 @@ class App:
         if self.proc and self.proc.poll() is None:
             raise RuntimeError("Ya hay un entrenamiento en curso")
         info = self.info_dataset()
-        faltan = [c for c in CLASES if info[c]["n"] < 10]
-        if faltan:
-            raise RuntimeError(f"Faltan fotos (minimo 10, recomendado 150+) en: {', '.join(faltan)}")
+        con_fotos = [c for c in CLASES if info[c]["n"] >= 10]
+        if len(con_fotos) < 2:
+            raise RuntimeError("Faltan fotos: se necesitan al menos 2 clases con 10+ fotos (recomendado 150+). "
+                               "Las clases sin fotos (por ejemplo CAP si no tiene capacitores) se omiten.")
         cmd = [sys.executable, "-u", str(AQUI / "entrenar_modelo.py"), "--datos", str(self.dataset),
                "--salida", str(self.salida_modelo), "--resultados", str(self.resultados),
                "--epocas", str(int(epocas)), "--hilos", "2"]

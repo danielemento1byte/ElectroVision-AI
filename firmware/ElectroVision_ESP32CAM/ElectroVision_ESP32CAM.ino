@@ -7,9 +7,10 @@
      1. Captura imagenes 96x96 en escala de grises (OV2640).
      2. Ejecuta la CNN cuantizada int8 (motor propio cnn_int8.h, sin librerias
         externas) y entrega la clase (RES, CAP, DIO, TRA) y su probabilidad Pmax.
-     3. Responde al Arduino Uno por UART1 (GPIO14 TX / GPIO15 RX, 9600 baud):
-          Arduino -> "INS\n"      ESP32-CAM -> "CLASE,PMAX,MS\n"   ej. "RES,0.93,412"
-          Arduino -> "PING\n"     ESP32-CAM -> "PONG\n"
+     3. Envia al Arduino Uno por UART1 (GPIO14 TX, 9600 baud) "CLASE,PMAX,MS,CONOCIDAS\n"
+        (ej. "RES,0.93,412,RES|DIO|TRA|NADA"):
+          - MODO_CONTINUO: lo envia solo, cada 300 ms -> basta el cable GPIO14 -> D2.
+          - Si ademas se conecta D3 -> divisor -> GPIO15, responde a "INS" y "PING".
      4. Por USB (115200 baud) atiende al PC:
           'c' -> envia una imagen cruda (para capturar_dataset.py)
           'p' -> clasifica e imprime todas las probabilidades
@@ -29,8 +30,12 @@
 const int  CUADROS_POR_INSPECCION = 3;   // promedia la prediccion de N cuadros
 const int  BRILLO_FLASH = 0;             // LED flash GPIO4: 0 = apagado .. 255
 const long BAUD_ARDUINO = 9600;
-const int  PIN_UART_TX = 14;             // -> Arduino D2
-const int  PIN_UART_RX = 15;             // <- Arduino D3 (con divisor 1k/2k)
+const int  PIN_UART_TX = 14;             // -> Arduino D2 (el unico cable de datos necesario)
+const int  PIN_UART_RX = 15;             // <- Arduino D3 con divisor 1k/2k (OPCIONAL en modo continuo)
+// true: envia su clasificacion cada PERIODO_CONTINUO_MS sin que el Arduino la
+// pida -> conexion de 3 cables (5V, GND, GPIO14->D2). false: solo responde a "INS".
+const bool MODO_CONTINUO = true;
+const unsigned long PERIODO_CONTINUO_MS = 300;
 const int  PIN_FLASH = 4;
 
 // Pines de camara del modulo AI-Thinker
@@ -205,6 +210,22 @@ bool inspeccionar(int &clase, float &pmax, unsigned long &ms, float *prom) {
 // ============================================================================
 //                              COMUNICACION
 // ============================================================================
+// Inspecciona y envia "CLASE,PMAX,MS,CONOCIDAS" al Arduino. El 4o campo son
+// las clases que conoce el modelo (ej. "RES|DIO|TRA|NADA"): asi el Arduino no
+// usa la vision para piezas que el modelo nunca vio (por ejemplo CAP).
+void enviarResultadoArduino(bool eco) {
+  int clase; float pmax, prom[MODELO_NUM_CLASES]; unsigned long ms;
+  if (inspeccionar(clase, pmax, ms, prom)) {
+    String conocidas;
+    for (int k = 0; k < MODELO_NUM_CLASES; k++) { if (k) conocidas += '|'; conocidas += MODELO_ETIQUETAS[k]; }
+    ArduinoSerial.printf("%s,%.2f,%lu,%s\n", MODELO_ETIQUETAS[clase], pmax, ms, conocidas.c_str());
+    if (eco) Serial.printf("Arduino <- %s,%.2f,%lu\n", MODELO_ETIQUETAS[clase], pmax, ms);
+  } else {
+    ArduinoSerial.print("ERR,0.00,0\n");
+    if (eco) Serial.println("[ADVERTENCIA] Fallo de captura -> ERR");
+  }
+}
+
 void atenderArduino() {
   static char linea[24];
   static uint8_t n = 0;
@@ -214,14 +235,7 @@ void atenderArduino() {
     if (ch != '\n') { if (n < sizeof(linea) - 1) linea[n++] = ch; continue; }
     linea[n] = 0; n = 0;
     if (strcmp(linea, "INS") == 0) {
-      int clase; float pmax, prom[MODELO_NUM_CLASES]; unsigned long ms;
-      if (inspeccionar(clase, pmax, ms, prom)) {
-        ArduinoSerial.printf("%s,%.2f,%lu\n", MODELO_ETIQUETAS[clase], pmax, ms);
-        Serial.printf("Arduino <- %s,%.2f,%lu\n", MODELO_ETIQUETAS[clase], pmax, ms);
-      } else {
-        ArduinoSerial.print("ERR,0.00,0\n");
-        Serial.println("[ADVERTENCIA] Fallo de captura -> ERR");
-      }
+      enviarResultadoArduino(true);
     } else if (strcmp(linea, "PING") == 0) {
       ArduinoSerial.print("PONG\n");
       Serial.println("Arduino: PING -> PONG");
@@ -285,5 +299,12 @@ void setup() {
 void loop() {
   atenderArduino();
   atenderPC();
+  // Modo continuo: clasifica y envia sin esperar "INS". Asi basta UN cable de
+  // datos (GPIO14 -> D2): no hace falta el cable de vuelta ni el divisor 1k/2k.
+  static unsigned long ultimo = 0;
+  if (MODO_CONTINUO && camaraOK && millis() - ultimo >= PERIODO_CONTINUO_MS) {
+    ultimo = millis();
+    enviarResultadoArduino(false);
+  }
   delay(2);
 }
