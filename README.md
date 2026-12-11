@@ -64,7 +64,7 @@ pruebas/
 
 ## Entregables (monografía y exposición)
 
-La monografía (PDF y Word) y las diapositivas de la exposición (PPTX) están en la carpeta [entregables](entregables/README.md). Incluyen el planteamiento del problema, la solución y el análisis eléctrico del circuito con casos resueltos.
+Los últimos entregables están en la carpeta [entregables](entregables/README.md): la [monografía en PDF](entregables/PC4_MONOGRAFIA_v5.pdf) y [en Word](entregables/PC4_MONOGRAFIA_v5.docx), las [diapositivas (PPTX)](entregables/PC4_EXPOSICION_ElectroVision.pptx) y el [guion de la exposición](entregables/GUION_EXPOSICION.pdf). Incluyen el planteamiento del problema, la solución y el análisis eléctrico del circuito con casos resueltos.
 
 ![Análisis del divisor de tensión](docs/img/analisis/eq_resistencia.png)
 
