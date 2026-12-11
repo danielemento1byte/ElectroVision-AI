@@ -5,6 +5,7 @@
 | [PC4_MONOGRAFIA_v5.pdf](PC4_MONOGRAFIA_v5.pdf) | Monografía (43 páginas), lista para leer o imprimir |
 | [PC4_MONOGRAFIA_v5.docx](PC4_MONOGRAFIA_v5.docx) | La misma monografía en Word, para editar y completar las mediciones |
 | [PC4_EXPOSICION_ElectroVision.pptx](PC4_EXPOSICION_ElectroVision.pptx) | Diapositivas de la exposición (21, para 10 a 15 minutos), con notas del orador |
+| [GUION_EXPOSICION.pdf](GUION_EXPOSICION.pdf) · [.md](GUION_EXPOSICION.md) | Guion: qué decir en cada diapositiva, reparto entre 5 expositores, demostración y preguntas probables |
 
 ## Qué trae la monografía
 
