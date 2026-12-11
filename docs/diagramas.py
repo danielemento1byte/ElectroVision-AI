@@ -477,5 +477,9 @@ figura(8, 8, "Paso 8 · Cables de los modos PROGRAMAR y FOTOS (se ponen y se qui
        ["Cable RESET del Arduino → riel azul (−): así el Arduino solo «pasa» los datos de la PC a la ESP32-CAM",
         "Pin 0 del Arduino → U0R de la ESP32-CAM   ·   Pin 1 del Arduino → U0T de la ESP32-CAM",
         "Puente IO0 → GND (en la misma ESP32-CAM): SOLO para cargar el programa. Para tomar fotos se quita."])
-figura(8, None, "Circuito completo (los cables magenta son solo para los modos PROGRAMAR y FOTOS)", "10_circuito_completo.png")
+figura(6, None, "Circuito completo: Arduino Uno, probador de 3 terminales, OLED, LEDs y buzzer (sin cámara)", "10_circuito_completo.png",
+       ["Zócalo de prueba: a8 = T1, a13 = T2, a18 = T3 (la pieza se inserta ahí)",
+        "Cada terminal: 1 kΩ a los pines 4/6/10, 470 kΩ a los pines 5/7/11 y cable directo a A0/A1/A2",
+        "Indicadores: LED verde (pin 9), amarillo (A3) y rojo (13) con 330 Ω · buzzer en el pin 8 · OLED en A4/A5"])
+figura(8, None, "Circuito con la ampliación de cámara (los cables magenta son solo para PROGRAMAR y FOTOS)", "10b_circuito_con_camara.png")
 print("ok", sorted(os.listdir(OUT)))

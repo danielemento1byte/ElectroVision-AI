@@ -1,4 +1,4 @@
-# Figuras del analisis electrico del circuito (monografia, seccion 3.5).
+# Figuras del analisis electrico del circuito (monografia, secciones 2.3 y 3.5).
 # Uso: python docs/analisis_circuito.py docs/img/analisis
 import math, os, sys
 import matplotlib
@@ -179,3 +179,69 @@ for k, ((t1, t2), c) in enumerate(zip(pasos, cols)):
     if k < 5:
         ax.annotate("", xy=(x + 1.95, 1.5), xytext=(x + 1.72, 1.5), arrowprops=dict(arrowstyle="-|>", color="#333", lw=1.8))
 fig.tight_layout(); fig.savefig(os.path.join(OUT, "funcionamiento_pasos.png"), dpi=200); plt.close(fig)
+
+# ---------- 9. Principios del curso usados ----------
+fig, ax = plt.subplots(figsize=(13, 6.2)); ax.axis("off"); ax.set_xlim(0, 13); ax.set_ylim(0, 6.2)
+cols = [("CIRCUITOS ELÉCTRICOS I", COBRE, [
+            ("Ley de Ohm", "V = I·R en cada resistencia"),
+            ("Kirchhoff de tensiones", "malla pin–RL–pieza–tierra"),
+            ("Kirchhoff de corrientes", "consumo total = suma de ramas"),
+            ("Divisor de tensión", "mide R: Rx = RL·N/(1023−N)"),
+            ("Equivalente de Thévenin", "pin + RL = 5 V con 1022 Ω"),
+            ("Potencia", "P = I²R, máx. ≈ 6 mW en la pieza")]),
+        ("CIRCUITOS ELÉCTRICOS II", SENAL, [
+            ("Circuito RC de 1er orden", "v(t) = 5·(1 − e^(−t/RC))"),
+            ("Constante de tiempo τ", "63.2 % en t = τ ⇒ C = τ/R"),
+            ("Respuesta transitoria", "carga y descarga del capacitor"),
+            ("Régimen permanente", "lectura estable a los 50 ms")]),
+        ("COMPONENTES ELECTRÓNICOS", PLACA, [
+            ("Diodo (unión PN)", "conduce en un sentido, Vf ≈ 0.6 V"),
+            ("LED", "Vf 1.8–3.3 V, I = (5 − Vf)/330"),
+            ("Transistor BJT", "hFE = IC/IB, zona activa"),
+            ("Resistencias y capacitores", "código de colores, tolerancia"),
+            ("Microcontrolador y ADC", "10 bits: 1 cuenta = 4.89 mV")])]
+for k, (tit, c, items) in enumerate(cols):
+    x = 0.15 + k * 4.3
+    ax.add_patch(matplotlib.patches.FancyBboxPatch((x, 0.15), 4.0, 5.9, boxstyle="round,pad=0.04", fc="#F4EFE6", ec=c, lw=2))
+    ax.add_patch(matplotlib.patches.FancyBboxPatch((x, 5.35), 4.0, 0.7, boxstyle="round,pad=0.04", fc=c, ec=c))
+    ax.text(x + 2.0, 5.7, tit, ha="center", va="center", color="white", fontsize=12.5, weight="bold")
+    for j, (a, b) in enumerate(items):
+        y = 4.85 - j * 0.8
+        ax.text(x + 0.2, y, a, fontsize=11.5, weight="bold", color="#15211e", va="center")
+        ax.text(x + 0.2, y - 0.3, b, fontsize=10.5, color="#3b4744", va="center")
+fig.tight_layout(); fig.savefig(os.path.join(OUT, "principios.png"), dpi=200); plt.close(fig)
+
+# ---------- 10. Equivalente de Thevenin del pin ----------
+def d_th(d):
+    d += (v := elm.SourceV().up().label("V_TH = 5 V", loc="top"))
+    d += elm.Resistor().right().label("R_TH = RL + Rpin = 1022 Ω", loc="top").color(COBRE)
+    d += elm.Dot(open=True).label("terminal T", loc="right").color(SENAL)
+    d += elm.Line().down().length(0.6)
+    d += elm.Resistor().down().length(1.8).label("pieza", loc="bottom").color(SENAL)
+    d += elm.Line().down().length(0.2)
+    d += elm.Line().left().tox(v.start)
+    d += elm.Ground()
+componer(d_th, "Pin en alto + resistencia de referencia\n= fuente de Thévenin\n\n"
+    "V_TH = 5 V (tensión en vacío)\n"
+    "R_TH = 1000 + 22 = 1022 Ω   (o 470 kΩ)\n"
+    "I_cc = 5 V / 1022 Ω = 4.9 mA  (máximo)\n"
+    "P_máx = V_TH² / (4·R_TH) = 6.1 mW\n\n"
+    "Ninguna pieza recibe más que esto:\n"
+    "el ensayo es seguro aunque esté en corto", "thevenin.png", alto=4.0)
+
+# ---------- 11. Presupuesto de corriente solo Arduino ----------
+fig, ax = plt.subplots(figsize=(10, 2.9))
+ramas = [("Arduino Uno", 50, "#0F7A8A"), ("OLED", 20, "#84B6D6"), ("Buzzer sonando", 30, "#8C8C8C"), ("1 LED (330 Ω)", 9, "#2E9E3E")]
+for k, (lab, base) in enumerate([("Sin OLED", ["Arduino Uno", "Buzzer sonando", "1 LED (330 Ω)"]), ("Prototipo (con OLED)", ["Arduino Uno", "OLED", "Buzzer sonando", "1 LED (330 Ω)"])]):
+    x = 0
+    for n, v, c in ramas:
+        if n in base:
+            ax.barh(k, v, left=x, color=c, edgecolor="white", label=n if k == 1 else None); x += v
+    ax.text(x + 6, k, f"{x} mA ({x/5:.0f} % del USB)", va="center", fontsize=11, weight="bold")
+ax.axvline(500, color="k", ls="--", lw=1.5); ax.text(497, 1.45, "límite USB 2.0: 500 mA", ha="right", fontsize=9.5)
+ax.set_yticks([0, 1]); ax.set_yticklabels(["Sin OLED", "Prototipo (con OLED)"], fontsize=11)
+ax.set_xlim(0, 520); ax.set_ylim(-0.6, 1.7); ax.set_xlabel("Corriente pico típica (mA)")
+for s in ("top", "right"): ax.spines[s].set_visible(False)
+ax.legend(ncol=4, fontsize=9.5, loc="upper center", bbox_to_anchor=(0.45, -0.32), frameon=False)
+ax.set_title("Ley de corrientes de Kirchhoff en el nodo de 5 V: I_total = Σ I_ramas", fontsize=12, weight="bold", loc="left")
+fig.tight_layout(); fig.savefig(os.path.join(OUT, "an_corriente_ard.png"), dpi=200); plt.close(fig)
