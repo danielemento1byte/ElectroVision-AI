@@ -46,12 +46,11 @@ for i, n in enumerate(ESP_IZQ):
 for i, n in enumerate(ESP_DER):
     EPIN[n] = (EX0 + 9.5, EY0 + 17 - 2 * i)
 
-# ---------- OLED y servo ----------
+# ---------- OLED ----------
 OPIN = {n: (35 + 2 * i, -9.5) for i, n in enumerate(["GND", "VCC", "SCL", "SDA"])}
-SPIN = {n: (36 + 2 * i, -25.5) for i, n in enumerate(["marrón", "rojo", "naranja"])}
 
 COL = {"5V": "#d62728", "GND": "#222222", "RL": "#1f77b4", "RH": "#2ca02c", "AN": "#9467bd",
-       "SKT": "#e377c2", "OLED": "#17becf", "SRV": "#ff7f0e", "BUZ": "#8c564b", "BTN": "#bcbd22",
+       "SKT": "#e377c2", "OLED": "#17becf", "BUZ": "#8c564b", "BTN": "#bcbd22",
        "UART": "#ff7f0e", "UART2": "#1f77b4", "PROG": "#e6007e"}
 GRIS = "#c9c9c9"
 
@@ -115,12 +114,7 @@ cable(5, [OPIN["VCC"], (37, -6.5), (37, -1.2)], COL["5V"])
 cable(5, [OPIN["SCL"], (39, -11.5), (AX0 + AW + 6.0, -11.5), (AX0 + AW + 6.0, AY0 - 6.0), (PIN["A5"][0], AY0 - 6.0), PIN["A5"]], COL["OLED"], "SCL → A5")
 cable(5, [OPIN["SDA"], (41, -12.3), (AX0 + AW + 6.6, -12.3), (AX0 + AW + 6.6, AY0 - 6.6), (PIN["A4"][0], AY0 - 6.6), PIN["A4"]], "#0b6e99", "SDA → A4")
 
-# Paso 6: servo, buzzer, botón
-cable(6, [SPIN["marrón"], (36, -20), (33.5, -20), (33.5, -2.2), (33, -2.2)], COL["GND"])
-cable(6, [SPIN["rojo"], (38, -19.2), (34.2, -19.2), (34.2, -1.2), (34, -1.2)], COL["5V"])
-cable(6, [SPIN["naranja"], (40, -18.4), (31.8, -18.4), (31.8, -5.6), (PIN["9"][0], -5.6), PIN["9"]], COL["SRV"], "pin 9")
-for _e in EL[-3:]:
-    _e["var"] = "servo"
+# Paso 6: LEDs indicadores y buzzer
 # Indicador de 3 LEDs (opción recomendada): ánodo en la fila f, cátodo al lado, 330 Ω del cátodo (fila j) al riel −
 LEDS = [  # (pin, ruta, col_anodo, color, nombre)
     ("13", [PIN["13"], (PIN["13"][0], -5.6), (20, -5.6), (20, 4)], 20, "#d62728", "rojo"),
@@ -229,13 +223,6 @@ def dibujar_oled(ax, on):
         ax.add_patch(Rectangle((x - 0.4, y - 0.4), 0.8, 0.8, fc="#ffd400" if on else "#aaa", ec="#000", zorder=4))
         ax.text(x, y - 1.0, n, fontsize=6, ha="center", va="top", color="white" if on else "#999", zorder=4)
 
-def dibujar_servo(ax, on):
-    ax.add_patch(FancyBboxPatch((35, -30.5), 7, 3.6, boxstyle="round,pad=0.2", fc="#2a5db0" if on else "#eee", ec="#000", zorder=2))
-    ax.text(38.5, -28.7, "SERVO SG90", color="white" if on else "#999", fontsize=7, ha="center", va="center", zorder=3)
-    for n, (x, y) in SPIN.items():
-        c = {"marrón": "#6b3a1e", "rojo": "#d62728", "naranja": "#ff7f0e"}[n]
-        ax.plot([x, x], [y, -26.9], color=c if on else "#ccc", lw=3, zorder=2)
-        ax.add_patch(Rectangle((x - 0.4, y - 0.4), 0.8, 0.8, fc="#222" if on else "#ccc", zorder=3))
 
 def dibujar_resistencia(ax, a, b, valor, bandas, on):
     (x1, y1), (x2, y2) = hoyo(a), hoyo(b)
@@ -327,7 +314,7 @@ def dibujar_extra(ax, e, on):
                     color=COL["PROG"], weight="bold", zorder=10,
                     bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=COL["PROG"]))
 
-def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None, mostrar_servo=None, var="led"):
+def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None, var="led"):
     fig, ax = plt.subplots(figsize=(17, 11.5), dpi=100)
     ax.set_xlim(-8, NCOL + 12)
     ax.set_ylim(AY0 - 12.5, 17.5)
@@ -353,8 +340,6 @@ def figura(paso_max, resaltar_paso, titulo, nombre, notas=(), mostrar_oled=None,
         dibujar_esp32(ax, pines_esp)
     if paso_max >= 5:
         dibujar_oled(ax, resaltar_paso in (5, None))
-    if paso_max >= 6 and var == "servo":
-        dibujar_servo(ax, resaltar_paso in (6, None))
     for e in sorted(usados, key=lambda e: (e["paso"] == resaltar_paso or resaltar_paso is None)):
         on = e["paso"] == resaltar_paso if resaltar_paso is not None else True
         if e["t"] == "cable":
@@ -485,10 +470,6 @@ figura(6, 6, "Paso 6 · LEDs indicadores y buzzer", "06_leds_buzzer_boton.png",
        ["LED rojo: pata larga en f20, corta en f21 · 330 Ω de j21 al riel − · pin 13 → g20   (pata larga = + = ánodo)",
         "LED verde: f30 / f31 · 330 Ω de j31 al riel − · pin 9 → g30      LED amarillo: f39 / f40 · 330 Ω de j40 al riel − · pin A3 → g39",
         "Buzzer: + en h33, − en h36 · pin 8 → j33 · j36 al riel −      (El botón es opcional: el inspector mide solo al insertar la pieza)"])
-figura(6, 6, "Paso 6 (alternativa) · Servo en lugar de los LEDs", "06b_servo_opcional.png",
-       ["Solo si prefiere la aguja del servo: ponga INDICADOR_LEDS 0 en el programa y NO arme los 3 LEDs.",
-        "Servo: marrón → riel −,  rojo → riel +,  naranja → pin 9.   Buzzer: igual que con LEDs.",
-        "Ojo: el servo consume ~250 mA al moverse; con la cámara se supera el límite del USB (500 mA)."], var="servo")
 figura(7, 7, "Paso 7 · ESP32-CAM: solo 3 cables (conexión de USO, queda siempre)", "07_esp32cam.png",
        ["ESP32 5V → riel rojo (+)   ·   ESP32 GND → riel azul (−)   ·   ESP32 IO14 → pin 2 del Arduino (directo)",
         "Capacitor 470 µF entre el riel + y el riel − (columna 60): evita que la cámara se reinicie por caídas de tensión.",

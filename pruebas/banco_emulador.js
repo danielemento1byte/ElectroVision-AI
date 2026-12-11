@@ -9,7 +9,6 @@ const { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, A
 
 const HEX = process.argv[2];
 const R_H = Number(process.argv[3] || 470000);
-const MODO_LEDS = process.argv[4] === "leds";   // firmware compilado con INDICADOR_LEDS 1
 const FREQ = 16e6;
 
 // ---------------------------------------------------------------- carga .hex
@@ -190,18 +189,8 @@ function enviarCam(texto) {
   }
 }
 
-// servo: ancho del ultimo pulso en D9
-let servoSubida = 0, servoPulso = 0, d9 = 0;
-portB.addListener(() => {
-  const n = portB.pinState(1) === PinState.High ? 1 : 0;
-  if (n && !d9) servoSubida = cpu.cycles;
-  if (!n && d9) servoPulso = (cpu.cycles - servoSubida) / FREQ * 1e6;
-  d9 = n;
-});
-const anguloServoReal = () => Math.round((servoPulso - 544) / (2400 - 544) * 180);
-// En modo LEDs se traduce el LED encendido al "angulo" equivalente: verde 0, amarillo 90, rojo 180
-const anguloServo = () => {
-  if (!MODO_LEDS) return anguloServoReal();
+// Indicador: LED encendido -> verde 0, amarillo 90, rojo 180 (solo uno a la vez; otro valor = ninguno o varios)
+const indicador = () => {
   const on = [portB.pinState(1), portC.pinState(3), portB.pinState(5)].map((x) => x === PinState.High);
   return on.filter(Boolean).length !== 1 ? -999 : on[0] ? 0 : on[1] ? 90 : 180;
 };
@@ -325,11 +314,11 @@ for (const [nombre, comp, resp, estado, ang] of fus) {
   montar(comp); respuestaCam = resp;
   enviarPC("i");
   const l = esperarLinea("RESULTADO,", 40);
-  correr(0.8); // tiempo para mover el servo
+  correr(0.8); // tiempo para que el indicador se actualice
   guardarOLED(nombre);
   const f = l ? l.split(",") : [];
-  verificar(f[8] === estado && Math.abs(anguloServo() - ang) <= 3,
-    `${nombre.padEnd(36)} -> ${String(f[8]).padEnd(15)} ${MODO_LEDS ? "LED" : "servo"} ${anguloServo()}°  vision=${f[2]} ${f[3]}  ${f[9]}`);
+  verificar(f[8] === estado && Math.abs(indicador() - ang) <= 3,
+    `${nombre.padEnd(36)} -> ${String(f[8]).padEnd(15)} LED ${indicador()}°  vision=${f[2]} ${f[3]}  ${f[9]}`);
   montar([]); correr(0.4);
 }
 
@@ -371,8 +360,8 @@ const m2 = esperarLinea("MODO,", 5);
 enviarPC("i");
 const lv = esperarLinea("VISION,", 40); correr(0.5); guardarOLED("Modo VISION, R 10k bandas 10k 1%");
 const fv = lv ? lv.split(",") : [];
-verificar(/VISION/.test(m2 || "") && fv[1] === "RES" && Math.abs(parseFloat(fv[4]) - 10000) < 1 && anguloServo() <= 3,
-  `Modo VISION: ${m2} -> ${lv && lv.trim()} indicador ${anguloServo()}° (0 = verde)`);
+verificar(/VISION/.test(m2 || "") && fv[1] === "RES" && Math.abs(parseFloat(fv[4]) - 10000) < 1 && indicador() <= 3,
+  `Modo VISION: ${m2} -> ${lv && lv.trim()} indicador ${indicador()}° (0 = verde)`);
 enviarPC("m");
 const m3 = esperarLinea("MODO,", 5);
 verificar(/COMPARACION/.test(m3 || ""), `Vuelve a COMPARACION: ${m3}`);

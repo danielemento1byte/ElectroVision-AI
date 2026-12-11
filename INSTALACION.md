@@ -82,7 +82,6 @@ Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporal
 | 3 | Resistencia **330 Ω** (para los LEDs) | naranja-naranja-marrón |
 | 1 | **Pantalla OLED** I2C 128×64 *(recomendada)* | pantallita con 4 pines: GND, VCC, SCL, SDA |
 | 1 | **ESP32-CAM** (AI-Thinker) *(solo versión completa)* | placa pequeña negra con una cámara unida por un cable plano |
-| 1 | **Servo SG90** *(opcional, en lugar de los LEDs)* | motorcito azul con cable de 3 colores |
 | 1 | **Buzzer activo** | cilindro negro con una pata más larga |
 | 1 | **Pulsador** (botón de 4 patas) *(opcional: repetir la medición o, con pulsación larga, poner el inventario en cero)* | cuadradito con un botón redondo |
 | 3 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
@@ -335,9 +334,6 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 > | corta | mide la pieza que está en el zócalo |
 > | larga (más de 1.5 s) | pone el inventario en cero (OK0 X0) |
 
-> **¿Prefiere el servo (aguja) en lugar de los LEDs?** No arme los 3 LEDs; conecte el servo como en el dibujo de abajo y en la Parte 7 ponga `INDICADOR_LEDS 0`. Ojo: el servo consume ~250 mA al moverse y, con la cámara conectada, el total pasa los 500 mA del USB (la cámara se reinicia).
->
-> ![Alternativa con servo](docs/img/06b_servo_opcional.png)
 
 ### Revisión antes de enchufar
 
@@ -357,8 +353,7 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
    | Línea | Valor ahora | Cuándo cambiarlo |
    |---|---|---|
    | `#define USAR_CAMARA      1` | **cámbielo a `0`** | la cámara aún no está conectada (en la versión básica se queda en `0`; con cámara, en la Parte 11 vuelve a `1`) |
-   | `#define INDICADOR_LEDS   1` | `1` | usa los 3 LEDs; ponga `0` solo si armó el servo |
-   | `#define OLED_SH1106      0` | `0` | ponga `1` si su OLED es de 1.3 pulgadas |
+      | `#define OLED_SH1106      0` | `0` | ponga `1` si su OLED es de 1.3 pulgadas |
    | `#define BUZZER_PASIVO    0` | `0` | ponga `1` si el buzzer no pita o suena raro |
    | `const float R_ALTA = 470000.0;` | `470000.0` | ponga `1000000.0` si usó resistencias de 1 MΩ |
 
@@ -369,7 +364,7 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
    OLED: OK en 0x3C
    Zocalo: vacio
    ```
-   y la pantalla OLED se enciende. Se prende el LED amarillo (o el servo se mueve a 90°).
+   y la pantalla OLED se enciende. Se prende el LED amarillo.
 
 **Medir una pieza:**
 1. Las **piezas a medir** sí se pueden poner y quitar con el Arduino enchufado: el zócalo trabaja a 5 V y menos de 5 mA. (Los **cables** no.)
@@ -612,11 +607,11 @@ Prueba rápida, todavía en el Monitor Serie (115200): ponga una resistencia y e
 
 Qué significa cada resultado:
 
-| En la OLED | LED (servo) | Buzzer | Significa |
+| En la OLED | LED | Buzzer | Significa |
 |---|---|---|---|
-| **COINCIDE** | verde (0°) | 1 pitido corto | la pieza funciona: apta. Si la cámara la reconoce, el motivo dice «Funcional + vision» |
-| **REVISAR** | amarillo (90°) | 2 pitidos | abierta, en corto, transistor degradado, o la cámara ve otro tipo de pieza («Vision != electrico») |
-| **NO CONCLUYENTE** | rojo (180°) | 1 tono largo | el ensayo eléctrico no pudo decidir: vuelva a insertar la pieza |
+| **COINCIDE** | verde | 1 pitido corto | la pieza funciona: apta. Si la cámara la reconoce, el motivo dice «Funcional + vision» |
+| **REVISAR** | amarillo | 2 pitidos | abierta, en corto, transistor degradado, o la cámara ve otro tipo de pieza («Vision != electrico») |
+| **NO CONCLUYENTE** | rojo | 1 tono largo | el ensayo eléctrico no pudo decidir: vuelva a insertar la pieza |
 
 La que decide es la medición eléctrica. Si la cámara no responde o no está segura, se ignora.
 

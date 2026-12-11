@@ -38,7 +38,7 @@ pruebas/
 ```
 
 **Lo que ya está verificado en la PC (sin hardware):**
-- El firmware del Arduino compila (23 KB con LEDs, dibujos de la OLED, cajón comercial e inventario, 71 % de flash; cabe en un Nano) y el `.hex` real pasó **50/50 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual en las 3 variantes: indicador con LEDs, con servo y con R_H = 1 MΩ.
+- El firmware del Arduino compila (25 KB, 78 % de flash, con dibujos de la OLED, cajón comercial e inventario; cabe en un Nano) y el `.hex` real pasó **59/59 pruebas** en un emulador del ATmega328P con el circuito del zócalo simulado: resistencias de 47 Ω a 4.7 MΩ (incluida 22 kΩ, el peor caso del cambio de rango), capacitores de 2.2 nF a 1000 µF, diodos/LED, NPN/PNP en todas las posiciones, un transistor degradado (hFE ≈ 12 → REVISAR), el criterio de decisión con cámara caída, `ERR`, `NADA` o poca confianza, detección automática y diagnóstico. Pasa igual con R_H = 470 kΩ y con R_H = 1 MΩ.
 - El circuito está optimizado por análisis: el cambio de R_L a R_H se hace en √(R_L·R_H) ≈ 21.9 kΩ (el firmware lo calcula solo), lo que baja el peor error de cuantización de 4.4 % a 2.3 %. Ver [docs/img/an_error_resistencia.png](docs/img/an_error_resistencia.png) y [docs/img/an_corriente.png](docs/img/an_corriente.png).
 - El montaje usa el mínimo de cables: cada media columna de la protoboard es el nodo de un terminal (pin A, 1 kΩ y 470 kΩ entran en la misma media columna), así que cada terminal lleva 3 cables y ningún puente. El básico pasó de 28 a 20 cables (13 en la versión mínima con solo la OLED), con el mismo circuito eléctrico. Con la cámara son 23 cables fijos (16 macho-macho + 7 hembra-macho).
 - La ESP32-CAM se conecta con **3 cables** (5V, GND, GPIO14 → D2): envía su clasificación sola cada 0.3 s (`MODO_CONTINUO`), sin cable de vuelta ni divisor. Si el modelo se entrena sin fotos de una clase (por ejemplo, sin capacitores), la cámara le informa al Arduino qué clases conoce y el Arduino no la usa para juzgar las demás.
@@ -58,7 +58,7 @@ pruebas/
 
 **Lo que solo usted puede hacer:** armar el circuito y validarlo con un multímetro. Si agrega la cámara, tomar las fotos de **sus** componentes con **su** ESP32-CAM y entrenar (un comando): ninguna red entrenada con fotos ajenas reconocerá bien las piezas bajo su cámara y su iluminación.
 
-**Versión básica sin cámara:** ponga `#define USAR_CAMARA 0` en el firmware del Arduino (los LEDs ya vienen activados con `INDICADOR_LEDS 1`) y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
+**Versión básica sin cámara:** ponga `#define USAR_CAMARA 0` en el firmware del Arduino (los LEDs ya vienen en el programa) y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
 
 ---
 
@@ -105,10 +105,9 @@ git pull
 | Cant. | Componente | Nota |
 |---|---|---|
 | 1 | Arduino Uno R3 o Nano (o compatible CH340) | mismo ATmega328P y mismos pines |
-| 3 + 3 | LEDs verde, amarillo y rojo + 3 resistencias de 330 Ω | indicador APTA / REVISAR / REPETIR (con `INDICADOR_LEDS 1`) |
+| 3 + 3 | LEDs verde, amarillo y rojo + 3 resistencias de 330 Ω | indicador APTA / REVISAR / REPETIR |
 | 1 | OLED I2C 128×64 (0.96" SSD1306 o 1.3" SH1106) | *recomendado*; dirección 0x3C o 0x3D: se detecta sola |
 | 1 | ESP32-CAM AI-Thinker (OV2640) | *opcional*; se programa a través del Arduino; la base **ESP32-CAM-MB** es opcional (tapa los pines, solo sirve para la primera carga) |
-| 1 | Micro servo SG90 | *opcional*, en lugar de los LEDs (`INDICADOR_LEDS 0`); consume hasta 250 mA al moverse |
 | 1 | Buzzer **activo** 5 V | si el suyo es pasivo ponga `BUZZER_PASIVO 1` |
 | 1 | Pulsador *(opcional)* | pulsación corta = medir; pulsación larga (> 1.5 s) = inventario en cero. Sin él, el inspector mide al detectar la pieza |
 | 3 | Resistencia **1 kΩ** | R_L del probador (una por terminal) |
@@ -151,7 +150,6 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 | UART comando *(opcional)* | Arduino **D3** (TX) | ESP32-CAM **GPIO15** (RX) | solo si se quiere que el Arduino pida la foto: **1 kΩ en serie + 2 kΩ a GND** (5 V → 3.3 V). Con `MODO_CONTINUO` (por defecto) la cámara envía sola y no hace falta |
 | OLED | SDA / SCL | Arduino **A4 / A5** | VCC a 5 V (o 3.3 V), GND |
 | LED verde / amarillo / rojo | ánodo (pata larga) | Arduino **D9 / A3 / D13** | cada uno con **330 Ω** en serie; cátodo a GND (≈ 9 mA) |
-| Servo SG90 (opcional, en vez de LEDs) | señal (naranja) | Arduino **D9** | rojo a 5 V, marrón a GND; `INDICADOR_LEDS 0` |
 | Buzzer | + | Arduino **D8** | − a GND |
 | Pulsador | un lado | Arduino **D12** | otro lado a GND (pull-up interno) |
 | **GND** | Arduino GND | ESP32-CAM GND | **obligatorio** (sin GND común no hay comunicación) |
@@ -164,7 +162,7 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 ## 3. Software
 
 1. **Arduino IDE 2**, placas "Arduino AVR Boards" y "esp32 by Espressif" (probado con 3.x).
-2. **Librería** (Herramientas → Gestionar librerías): `SSD1306Ascii` de Bill Greiman. `Servo` y `SoftwareSerial` ya vienen con el IDE. **La ESP32-CAM no necesita ninguna librería extra.**
+2. **Librería** (Herramientas → Gestionar librerías): `SSD1306Ascii` de Bill Greiman. `SoftwareSerial` ya viene con el IDE. **La ESP32-CAM no necesita ninguna librería extra.**
 3. **Python 3.9+** en la PC:
 ```powershell
 pip install -r python/requirements.txt
@@ -251,7 +249,7 @@ Cómo provocar cada escenario (lo ideal: piezas desoldadas de aparatos desechado
 
 ## 5. Lógica de decisión (firmware v3: decide el circuito)
 
-| Condición (en este orden) | Estado | LED (servo) | Buzzer | Motivo en el OLED |
+| Condición (en este orden) | Estado | LED | Buzzer | Motivo en el OLED |
 |---|---|---|---|---|
 | Ensayo eléctrico indeterminado | NO CONCLUYENTE | rojo (180°) | 1 tono largo | repetir |
 | Eléctrico ABIERTO o CORTO | REVISAR | amarillo (90°) | 2 pitidos | Abierto / Cortocircuito |
@@ -286,7 +284,6 @@ Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la 
 | Muchas piezas sanas salen REVISAR «Vision != electrico» | la cámara está mal entrenada o con otra luz: vuelva a entrenar, o use `USAR_CAMARA 0` |
 | Lecturas de R inestables | contactos flojos de la protoboard; limpie las patas |
 | Un LED no enciende | LED al revés (la pata larga va hacia el pin) o falta la resistencia a GND |
-| Servo vibra | normal con SoftwareSerial; el firmware lo desconecta tras moverlo |
 | Capacitor grande tarda | es normal: 1000 µF tarda unos 7 s entre medición y descarga |
 
 ## 8. Por qué cada decisión (y de dónde salió)
@@ -297,7 +294,7 @@ Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la 
 | Medición ratiométrica (Rx = Rref·ΔN/(1023−Na)) | La tensión de 5 V del USB varía ±5 %; al ser una razón de cuentas, el error se cancela | Referencia interna de 1.1 V: necesitaría calibrar cada placa |
 | Cambio de R_L a R_H en √(R_L·R_H) ≈ 21.9 kΩ (N ≈ 977) | El error por cuenta del divisor es 1023/[N(1023−N)]; la media geométrica iguala el error de los dos rangos. Peor error 2.3 % en vez de 4.4 % | Cambiar en N = 1000 (44 kΩ), como la versión anterior |
 | R_H = 470 kΩ | Comparando 100 k, 220 k, 470 k, 1 M y 2.2 M: mejor equilibrio entre error en MΩ (2.3 %), capacidad mínima medible (0.48 nF) y corriente de base para hFE (9.3 µA) | 1 MΩ sirve (3.3 %), 2.2 MΩ da I_B muy baja |
-| LEDs en lugar del servo | El servo exige ~250 mA al moverse: con la cámara el total llega a 530 mA y supera los 500 mA del USB. 3 LEDs con 330 Ω suman 9 mA | Servo como única salida |
+| 3 LEDs como indicador (sin servo) | Un servo SG90 exige ~250 mA al moverse: con la cámara el total llega a 530 mA y supera los 500 mA del USB. 3 LEDs con 330 Ω suman 9 mA | Servo SG90 con aguja (descartado por consumo) |
 | La decisión la toma el ensayo eléctrico | Así funciona sin cámara (versión barata) y un error de la IA nunca da un falso «apto» | Exigir que visión y electricidad coincidan con Pmax ≥ 0.80 (versión anterior: sin cámara todo era NO CONCLUYENTE) |
 | Resistencia interna del pin (22 Ω) sumada a R_L | Sin ella las resistencias < 100 Ω y los capacitores > 100 µF salían 2 % bajos (lo mostró el emulador) | — |
 | Tiempo de carga interpolado y corregido por la latencia del ADC | Cada `analogRead` tarda ~112 µs; con 470 kΩ y 2.2 nF eso es un 10 % de error | Contar solo muestras enteras |

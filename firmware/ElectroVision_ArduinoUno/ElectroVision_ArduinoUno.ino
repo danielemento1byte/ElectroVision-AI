@@ -11,13 +11,13 @@
      3. Decide con el ensayo electrico -> COINCIDE (apto) / REVISAR / NO
         CONCLUYENTE; la camara solo agrega la verificacion aspecto = funcion.
         Sin camara (USAR_CAMARA 0) el inspector funciona igual.
-     4. Actua: pantalla OLED, servo o 3 LEDs (INDICADOR_LEDS) y buzzer.
+     4. Actua: pantalla OLED, 3 LEDs (verde, amarillo, rojo) y buzzer.
      5. Envia cada resultado por USB (lineas "RESULTADO,...") para registrar
         las pruebas con python/registrar_pruebas.py.
 
    Librerias (Gestor de librerias del IDE):
      - SSD1306Ascii (Bill Greiman)  -> OLED en modo texto, usa ~1 KB menos de RAM
-     - Servo y SoftwareSerial (incluidas con el IDE)
+     - SoftwareSerial (incluida con el IDE)
 
    Conexiones (ver ElectroVision_AI/README.md, tabla maestra de pines):
      T1 = A0 directo | D4 -> 1 kOhm -> T1 | D5  -> 470 kOhm -> T1
@@ -25,7 +25,7 @@
      T3 = A2 directo | D10-> 1 kOhm -> T3 | D11 -> 470 kOhm -> T3
      D2 = RX  <- ESP32-CAM GPIO14 (TX)
      D3 = TX  -> divisor 1k/2k -> ESP32-CAM GPIO15 (RX)
-     D8 = buzzer | D9 = servo (o LED verde) | A3 = LED amarillo | D13 = LED rojo | D12 = pulsador a GND | A4/A5 = OLED I2C
+     D8 = buzzer | D9 = LED verde | A3 = LED amarillo | D13 = LED rojo | D12 = pulsador a GND | A4/A5 = OLED I2C
 
    SEGURIDAD: insertar solo componentes DESCARGADOS. Nunca conectar el zocalo
    a un circuito energizado ni a capacitores cargados a mas de 5 V.
@@ -33,7 +33,6 @@
 */
 #include <Wire.h>
 #include <SoftwareSerial.h>
-#include <Servo.h>
 #include "SSD1306Ascii.h"
 #include "SSD1306AsciiWire.h"
 #include "iconos_oled.h"     // simbolos de circuito 40x32 para la OLED (en flash)
@@ -43,7 +42,6 @@
 #define AUTO_DETECCION   1   // 1 = inspecciona sola al insertar un componente
 #define BUZZER_PASIVO    0   // 0 = buzzer activo (digitalWrite) | 1 = pasivo (tone)
 #define OLED_SH1106      0   // 0 = OLED 0.96" SSD1306 | 1 = OLED 1.3" SH1106
-#define INDICADOR_LEDS   1   // 0 = servo con aguja | 1 = 3 LEDs (verde D9, amarillo A3, rojo D13): mas barato y consume menos
 
 // La DECISION la toma el ensayo electrico. La camara es un complemento: solo
 // se usa para detectar discrepancias (aspecto distinto de la funcion medida).
@@ -63,13 +61,10 @@ const float R_ALTA = 470000.0;        // RH = 470 kOhm (si su kit no la trae, us
 const float R_PIN  = 22.0;            // resistencia interna de un pin en salida (ATmega328P)
 const float C_PARASITA_nF = 0.0;      // capacidad del zocalo vacio (calibracion)
 
-// Angulos del servomotor indicador
-const uint8_t ANG_COINCIDE = 0, ANG_REVISAR = 90, ANG_NO_CONCL = 180;
-
 // ------------------------------- PINES --------------------------------------
 const uint8_t PIN_CAM_RX = 2, PIN_CAM_TX = 3;
-const uint8_t PIN_BUZZER = 8, PIN_SERVO = 9, PIN_BOTON = 12, PIN_LED = 13;
-const uint8_t PIN_LED_VERDE = 9, PIN_LED_AMARILLO = A3, PIN_LED_ROJO = 13;   // solo si INDICADOR_LEDS = 1
+const uint8_t PIN_BUZZER = 8, PIN_BOTON = 12, PIN_LED = 13;
+const uint8_t PIN_LED_VERDE = 9, PIN_LED_AMARILLO = A3, PIN_LED_ROJO = 13;   // indicador del resultado
 const uint8_t PIN_T[3]  = {A0, A1, A2};   // conexion directa (ADC / salida)
 const uint8_t PIN_RL[3] = {4, 6, 10};     // via 1 kOhm
 const uint8_t PIN_RH[3] = {5, 7, 11};     // via 470 kOhm
@@ -111,7 +106,6 @@ uint8_t modo = USAR_CAMARA ? M_COMPARACION : M_FISICO;
 // ------------------------------ OBJETOS -------------------------------------
 SoftwareSerial camSerial(PIN_CAM_RX, PIN_CAM_TX);
 SSD1306AsciiWire oled;
-Servo servo;
 unsigned int numPrueba = 0;
 
 // ============================================================================
@@ -540,25 +534,12 @@ void pitar(uint8_t veces, uint16_t dur, uint16_t pausa) {
   }
 }
 
-// El servo se conecta solo al moverse: evita vibraciones causadas por las
-// interrupciones de SoftwareSerial.
-void moverServo(uint8_t ang) {
-  servo.attach(PIN_SERVO);
-  servo.write(ang);
-  delay(450);
-  servo.detach();
-}
-
-// Indicador del resultado: servo (aguja) o 3 LEDs, segun INDICADOR_LEDS.
+// Indicador del resultado con 3 LEDs (verde, amarillo, rojo).
 // LED: I = (5 V - Vf) / R = (5 - 2) / 330 = 9 mA, dentro de los 20 mA por pin.
 void indicar(Estado est) {
-#if INDICADOR_LEDS
   digitalWrite(PIN_LED_VERDE, est == COINCIDE);
   digitalWrite(PIN_LED_AMARILLO, est == REVISAR);
   digitalWrite(PIN_LED_ROJO, est == NO_CONCLUYENTE);
-#else
-  moverServo(est == COINCIDE ? ANG_COINCIDE : est == REVISAR ? ANG_REVISAR : ANG_NO_CONCL);
-#endif
 }
 
 void pantallaInicio() {
@@ -720,11 +701,7 @@ void registrarSerial(const ResultadoVision &v, const ResultadoElectrico &e, Esta
 // ============================================================================
 void inspeccionar(bool conVision) {
   numPrueba++;
-#if INDICADOR_LEDS
   digitalWrite(PIN_LED_VERDE, LOW); digitalWrite(PIN_LED_AMARILLO, LOW); digitalWrite(PIN_LED_ROJO, LOW);
-#else
-  digitalWrite(PIN_LED, HIGH);
-#endif
   pantallaMidiendo();
   unsigned long t0 = millis();
 
@@ -742,9 +719,6 @@ void inspeccionar(bool conVision) {
   if (est == COINCIDE)      pitar(1, 150, 50);
   else if (est == REVISAR)  pitar(2, 150, 150);
   else                      pitar(1, 700, 50);
-#if !INDICADOR_LEDS
-  digitalWrite(PIN_LED, LOW);
-#endif
 }
 
 // ---------------------------- MODO VISION ------------------------------------
@@ -893,10 +867,7 @@ void setup() {
   camSerial.begin(9600);
   camSerial.stopListening();          // solo escucha al consultar la camara
   pinMode(PIN_BUZZER, OUTPUT);
-  pinMode(PIN_LED, OUTPUT);
-#if INDICADOR_LEDS
   pinMode(PIN_LED_VERDE, OUTPUT); pinMode(PIN_LED_AMARILLO, OUTPUT); pinMode(PIN_LED_ROJO, OUTPUT);
-#endif
   pinMode(PIN_BOTON, INPUT_PULLUP);
   calcularCambioOptimo();
   flotarTodo();
