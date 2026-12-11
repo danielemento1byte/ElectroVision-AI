@@ -38,7 +38,7 @@
 #include "iconos_oled.h"     // simbolos de circuito 40x32 para la OLED (en flash)
 
 // ----------------------------- CONFIGURACION --------------------------------
-#define USAR_CAMARA      1   // 0 = modo solo electrico (pruebas sin ESP32-CAM)
+#define USAR_CAMARA      0   // 0 = solo el circuito (sin ESP32-CAM) | 1 = con ESP32-CAM
 #define AUTO_DETECCION   1   // 1 = inspecciona sola al insertar un componente
 #define BUZZER_PASIVO    0   // 0 = buzzer activo (digitalWrite) | 1 = pasivo (tone)
 #define OLED_SH1106      0   // 0 = OLED 0.96" SSD1306 | 1 = OLED 1.3" SH1106

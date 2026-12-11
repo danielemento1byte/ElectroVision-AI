@@ -58,7 +58,7 @@ pruebas/
 
 **Lo que solo usted puede hacer:** armar el circuito y validarlo con un multímetro. Si agrega la cámara, tomar las fotos de **sus** componentes con **su** ESP32-CAM y entrenar (un comando): ninguna red entrenada con fotos ajenas reconocerá bien las piezas bajo su cámara y su iluminación.
 
-**Versión básica sin cámara:** ponga `#define USAR_CAMARA 0` en el firmware del Arduino (los LEDs ya vienen en el programa) y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
+**Versión básica sin cámara (la de la exposición):** el firmware del Arduino ya viene con `#define USAR_CAMARA 0`, LEDs y buzzer y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
 
 ---
 
@@ -183,7 +183,7 @@ Para ensayar la exposición sin hardware: `INICIAR_PANEL.bat --demo` (todo es **
 ## 4. Puesta en marcha paso a paso
 
 ### Paso 1: Arduino y probador eléctrico
-1. Abra `ElectroVision_ArduinoUno.ino`. Si su OLED es de 1.3" (SH1106) ponga `#define OLED_SH1106 1`. Si aún no conectó la ESP32-CAM ponga `#define USAR_CAMARA 0`.
+1. Abra `ElectroVision_ArduinoUno.ino`. Si su OLED es de 1.3" (SH1106) ponga `#define OLED_SH1106 1`. Viene con `#define USAR_CAMARA 0` (sin cámara); póngalo en `1` solo si conecta la ESP32-CAM.
 2. Mida con multímetro sus resistencias y escriba el valor real en `R_BAJA` y `R_ALTA` (por ejemplo `1000000.0` si usó 1 MΩ).
 3. Cargue el programa y abra el Monitor Serie a **115200**. Al encender sale el **diagnóstico** (también con `d`):
    ```

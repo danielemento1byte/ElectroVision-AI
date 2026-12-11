@@ -8,6 +8,8 @@ Esta guía es para quien **nunca usó Arduino, ESP32-CAM, protoboard ni Python**
 - **Versión básica (sin cámara, ≈ S/ 40–55):** haga las Partes **1, 2, 3, 5, 6 y 7**. Termina en la Parte 7 con el inspector funcionando.
 - **Versión completa (con cámara):** haga todas las partes. La cámara solo agrega un aviso cuando la pieza no es lo que aparenta.
 
+> **Configuración de la exposición: versión básica, solo Arduino.** El programa ya viene con la cámara desactivada (`USAR_CAMARA 0`): el circuito mide y decide, y el resultado sale en la OLED, los 3 LEDs y el buzzer. Las Partes 8 a 12 (ESP32-CAM e IA) quedan como ampliación opcional.
+
 Cómo leerla:
 - Haga las partes **en orden**. Cada una termina con una **✅ Prueba**: no siga hasta que salga bien.
 - 🔌 **ENCHUFAR** = conectar el cable USB a la PC. ⛔ **DESENCHUFAR** = quitarlo.
@@ -33,7 +35,7 @@ Cómo leerla:
 
 ### Ruta rápida: armado final con el mínimo de cables
 
-Si tiene poco tiempo, arme **esta** configuración. Es la recomendada para la exposición:
+Si tiene poco tiempo, arme **esta** configuración (solo Arduino, sin cámara). Es la que se usa en la exposición:
 
 | Bloque | Qué lleva | Cables | Dónde está |
 |---|---|---|---|
@@ -42,14 +44,13 @@ Si tiene poco tiempo, arme **esta** configuración. Es la recomendada para la ex
 | Pantalla OLED | — | 4 hembra-macho | Paso 5 |
 | LEDs + buzzer | 3 LEDs, 3 resistencias 330 Ω, buzzer | 5 macho-macho | Paso 6 |
 | Botón *(opcional)* | pulsador | 2 macho-macho | Paso 6 |
-| Cámara ESP32-CAM | — | **3** hembra-macho | Paso 7 |
-| **Total que queda siempre** | | **16 macho-macho + 7 hembra-macho** (18 con botón) | |
+| **Total** | | **16 macho-macho + 4 hembra-macho** (18 macho-macho con botón) | |
 
-Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporalmente** 3 cables más y un puente (Parte 9); después se quitan.
+*(Ampliación opcional: la ESP32-CAM agrega 3 cables hembra-macho, Parte 8. No hace falta para la exposición.)*
 
 **¿Hace falta el botón?** No: el inspector mide solo cuando detecta una pieza, y los modos también se cambian desde el panel. Con el botón (útil con **power bank**, sin PC):
 - **pulsación corta:** mide en el modo actual;
-- **mantener 1.5 a 4 s:** cambia de modo. Mientras lo mantiene, la OLED dice qué pasará al soltar. Al soltar suena 1, 2 o 3 pitidos:
+- **mantener 1.5 a 4 s:** cambia de modo (solo con cámara; **sin cámara siempre queda en FÍSICO**, que es el que se usa en la exposición). Mientras lo mantiene, la OLED dice qué pasará al soltar. Al soltar suena 1, 2 o 3 pitidos:
 
 | Pitidos | Modo | Qué hace |
 |---|---|---|
@@ -351,7 +352,7 @@ Cada LED tiene su resistencia de 330 Ω para limitar la corriente: (5 V − 2 V)
 
    | Línea | Valor ahora | Cuándo cambiarlo |
    |---|---|---|
-   | `#define USAR_CAMARA      1` | **cámbielo a `0`** | la cámara aún no está conectada (en la versión básica se queda en `0`; con cámara, en la Parte 11 vuelve a `1`) |
+   | `#define USAR_CAMARA      0` | `0` | ya viene sin cámara (versión básica). Póngalo en `1` solo si conecta la ESP32-CAM (Parte 11) |
       | `#define OLED_SH1106      0` | `0` | ponga `1` si su OLED es de 1.3 pulgadas |
    | `#define BUZZER_PASIVO    0` | `0` | ponga `1` si el buzzer no pita o suena raro |
    | `const float R_ALTA = 470000.0;` | `470000.0` | ponga `1000000.0` si usó resistencias de 1 MΩ |
