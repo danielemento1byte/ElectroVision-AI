@@ -62,6 +62,12 @@ pruebas/
 
 ---
 
+## Entregables (monografía y exposición)
+
+La monografía (PDF y Word) y las diapositivas de la exposición (PPTX) están en la carpeta [entregables](entregables/README.md). Incluyen el planteamiento del problema, la solución y el análisis eléctrico del circuito con casos resueltos.
+
+![Análisis del divisor de tensión](docs/img/analisis/eq_resistencia.png)
+
 ## Manual de instalación y uso
 
 **Siga la [Guía de instalación y armado paso a paso](INSTALACION.md)** ([PDF para imprimir](docs/INSTALACION.pdf)). Está escrita para quien usa Arduino y Python por primera vez (la cámara está aparte, en [AMPLIACION_CAMARA.md](AMPLIACION_CAMARA.md)). Indica qué cable va en qué agujero de la protoboard, con un dibujo por paso, y cuándo enchufar cada placa.
