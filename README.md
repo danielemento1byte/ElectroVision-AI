@@ -90,7 +90,7 @@ En resumen:
 | Zócalo T1, T2, T3 (3 × 1 kΩ + 3 × 470 kΩ) | 9 macho-macho |
 | OLED | 4 hembra-macho |
 | 3 LEDs + buzzer | 5 macho-macho |
-| ESP32-CAM (5V, GND, GPIO14 → D2) + capacitor 470 µF | 3 hembra-macho |
+| ESP32-CAM (5V, GND, GPIO14 → D2) | 3 hembra-macho |
 | Botón *(opcional)* | 2 macho-macho |
 
 Para actualizar una copia descargada con Git:
@@ -113,7 +113,6 @@ git pull
 | 3 | Resistencia **1 kΩ** | R_L del probador (una por terminal) |
 | 3 | Resistencia **470 kΩ** o **1 MΩ** | R_H del probador. Los kits suelen traer 1 MΩ: sirve, ver Paso 1. Las 6 pueden salir de tarjetas desechadas: mídalas con multímetro y escriba su valor real |
 | 1 | Protoboard + cables | los 3 terminales T1, T2, T3 son 3 medias columnas de la protoboard (8, 13 y 18): las resistencias entran directo, sin puentes |
-| 1 | Capacitor electrolítico 470 µF (o 100 µF) | entre 5 V y GND de la ESP32-CAM |
 | 1 | Luz blanca fija (LED o lámpara) y fondo mate | la misma luz al capturar y al usar |
 
 ## 2. Conexiones
@@ -154,7 +153,7 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 | Pulsador | un lado | Arduino **D12** | otro lado a GND (pull-up interno) |
 | **GND** | Arduino GND | ESP32-CAM GND | **obligatorio** (sin GND común no hay comunicación) |
 
-**Alimentación:** todo se alimenta por el USB del Arduino (límite 500 mA). Presupuesto por la ley de corrientes de Kirchhoff (valores típicos): básica con LEDs 109 mA, completa con LEDs y cámara 289 mA, completa con servo **530 mA**, que supera el USB y reinicia la ESP32-CAM (*brownout*). Por eso los LEDs son la opción recomendada. Con cámara, ponga un capacitor de 470 µF entre (+) y (−) junto a la ESP32-CAM.
+**Alimentación:** todo se alimenta por el USB del Arduino (límite 500 mA). Presupuesto por la ley de corrientes de Kirchhoff (valores típicos): básica con LEDs y buzzer 109 mA, completa con LEDs, buzzer y cámara 289 mA: 58 % del límite, así que la ESP32-CAM funciona con sus 3 cables, sin capacitor. (Un servo habría llevado el total a 530 mA, por encima del USB: por eso el indicador son LEDs.)
 
 **Comunicación con la PC:** la ESP32-CAM no tiene USB propio; usa el del Arduino con los modos PROGRAMAR / FOTOS / USO descritos en la [guía](INSTALACION.md#parte-9-los-3-modos-de-cableado).
 > Retire la microSD de la ESP32-CAM: GPIO14 y GPIO15 son también líneas del lector SD.
@@ -277,7 +276,7 @@ Sin cámara, con la cámara caída, con `ERR`, con `NADA` o con Pmax < 0.55, la 
 | `OLED: NO encontrada` | SDA/SCL invertidos (A4 = SDA, A5 = SCL) o falta VCC/GND |
 | OLED con basura o desplazada 2 píxeles | es SH1106: ponga `OLED_SH1106 1` |
 | `ESP32-CAM: NO responde` | GPIO14 no va a D2, falta el GND común o la ESP32 está apagada o todavía arrancando |
-| ESP32-CAM se reinicia al capturar | fuente débil: revise el capacitor de 470 µF; use otro puerto USB o un hub con alimentación |
+| ESP32-CAM se reinicia al capturar | fuente débil: pruebe otro puerto USB de la PC o un hub con alimentación. Si sigue, agregue un capacitor electrolítico de 100 a 470 µF entre el riel rojo (+) y el azul (−), pata larga al (+) |
 | `Camara OV2640 no iniciada` | cable plano de la cámara mal insertado |
 | `Autoprueba CNN: ... DISTINTA` | `modelo_cnn.h` y `cnn_int8.h` no corresponden: vuelva a entrenar y copie ambos |
 | Siempre NO CONCLUYENTE | patas sucias u oxidadas, o pieza que no toca bien el zócalo |

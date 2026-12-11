@@ -151,7 +151,6 @@ puente(7, "j58", "-58", COL["GND"])
 cable(7, [EPIN["IO15"], (EX0 - 3.2, EPIN["IO15"][1]), (EX0 - 3.2, -3.6), (54, -3.6), hoyo("g54")], "#6a3d9a", "IO15 ← g54")
 for _e in EL[_n0:]:
     _e["var"] = "divisor"
-EL.append(dict(t="cap", paso=7, x=60))
 
 # Paso 8: cables del MODO PROGRAMAR / FOTOS (se quitan después)
 cable(8, [PIN["RESET"], (PIN["RESET"][0], AY0 - 2.0), (AX0 - 1.2, AY0 - 2.0), (AX0 - 1.2, -3.2), (61, -3.2), (61, -2.2)], COL["PROG"], "RESET → riel −")
@@ -472,7 +471,7 @@ figura(6, 6, "Paso 6 · LEDs indicadores y buzzer", "06_leds_buzzer_boton.png",
         "Buzzer: + en h33, − en h36 · pin 8 → j33 · j36 al riel −      (El botón es opcional: el inspector mide solo al insertar la pieza)"])
 figura(7, 7, "Paso 7 · ESP32-CAM: solo 3 cables (conexión de USO, queda siempre)", "07_esp32cam.png",
        ["ESP32 5V → riel rojo (+)   ·   ESP32 GND → riel azul (−)   ·   ESP32 IO14 → pin 2 del Arduino (directo)",
-        "Capacitor 470 µF entre el riel + y el riel − (columna 60): evita que la cámara se reinicie por caídas de tensión.",
+        "No lleva capacitor: la cámara funciona con estos 3 cables (si se reiniciara, use otro puerto USB).",
         "La cámara envía su resultado sola cada 0.3 s (MODO_CONTINUO): no hace falta cable de vuelta ni divisor de tensión."])
 figura(8, 8, "Paso 8 · Cables de los modos PROGRAMAR y FOTOS (se ponen y se quitan)", "08_modo_programar_fotos.png",
        ["Cable RESET del Arduino → riel azul (−): así el Arduino solo «pasa» los datos de la PC a la ESP32-CAM",

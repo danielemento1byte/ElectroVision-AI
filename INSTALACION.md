@@ -42,7 +42,7 @@ Si tiene poco tiempo, arme **esta** configuración. Es la recomendada para la ex
 | Pantalla OLED | — | 4 hembra-macho | Paso 5 |
 | LEDs + buzzer | 3 LEDs, 3 resistencias 330 Ω, buzzer | 5 macho-macho | Paso 6 |
 | Botón *(opcional)* | pulsador | 2 macho-macho | Paso 6 |
-| Cámara ESP32-CAM | capacitor 470 µF | **3** hembra-macho | Paso 7 |
+| Cámara ESP32-CAM | — | **3** hembra-macho | Paso 7 |
 | **Total que queda siempre** | | **16 macho-macho + 7 hembra-macho** (18 con botón) | |
 
 Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporalmente** 3 cables más y un puente (Parte 9); después se quitan.
@@ -86,7 +86,6 @@ Solo para cargar el programa de la cámara y tomar sus fotos se ponen **temporal
 | 1 | **Pulsador** (botón de 4 patas) *(opcional: repetir la medición o, con pulsación larga, poner el inventario en cero)* | cuadradito con un botón redondo |
 | 3 | Resistencia **1 kΩ** | ver colores en la Parte 2 |
 | 3 | Resistencia **470 kΩ** (o **1 MΩ** si su kit no trae 470 kΩ) | ver colores en la Parte 2 |
-| 1 | Capacitor electrolítico **470 µF** (o 100 µF) *(solo con cámara)* | cilindro con una franja blanca (−) |
 | 16 | Cables **macho-macho** (17 con cámara) | puntas de metal en ambos extremos |
 | 4 | Cables **hembra-macho** (9 con cámara, más 1 hembra-hembra) | un extremo con hueco (se enchufa en un pin), otro con punta |
 | — | Para el soporte de la cámara: cartón grueso o una regla, cinta adhesiva | |
@@ -439,11 +438,10 @@ Use cables **hembra-macho** (lado hembra en la ESP32-CAM):
 | ☐ | cable | ESP32-CAM **5V** | riel rojo (+) |
 | ☐ | cable | ESP32-CAM **GND** (el que está junto a 5V) | riel azul (−) |
 | ☐ | cable | ESP32-CAM **IO14** | pin **2** del Arduino |
-| ☐ | capacitor **470 µF** | pata **larga** en el riel rojo (+), pata de la **franja** en el riel azul (−), por la columna 60 | |
 
 **Solo 3 cables.** La cámara envía sola su resultado al Arduino cada 0.3 s (`MODO_CONTINUO`), por un único cable de datos: **IO14 → pin 2**. El Arduino no necesita pedírselo, así que no hace falta el cable de vuelta (pin 3 → IO15) ni el divisor de tensión que lo protegía. La señal va de 3.3 V (ESP32) a 5 V (Arduino): el Arduino lee 3.3 V como "1" lógico, sin riesgo.
 
-> **El capacitor tiene polaridad:** la pata larga va al (+). Al revés puede dañarse. Sirve para que la cámara no se reinicie cuando su consumo sube de golpe.
+> **No necesita capacitor.** La cámara funciona con estos 3 cables. Si alguna vez se reinicia sola (en el Monitor Serie aparece `Brownout`), conecte el Arduino a otro puerto USB de la PC o a un hub con alimentación.
 >
 > *(Opcional, solo si quiere que el Arduino también le hable a la cámara: pin 3 → resistencia 1 kΩ → IO15, con 2 kΩ de IO15 a GND. Baja 5 V a 3.3 V, que es lo máximo que aguanta la ESP32-CAM. No hace falta para este proyecto.)*
 
@@ -639,7 +637,7 @@ La que decide es la medición eléctrica. Si la cámara no responde o no está s
 | Arduino: `avrdude: … not responding` | Está en modo PROGRAMAR o FOTOS: quite los cables de RESET y de los pines 0 y 1 |
 | ESP32-CAM: `Failed to connect … Timed out` | Falta el puente IO0 ↔ GND, o pulse RST justo cuando aparece `Connecting` |
 | ESP32-CAM: `Camera init failed` | Cable plano de la cámara flojo: ábralo y vuelva a encajarlo |
-| ESP32-CAM se reinicia sola (`Brownout`) | Revise el capacitor de 470 µF; pruebe otro puerto USB de la PC o un hub con alimentación |
+| ESP32-CAM se reinicia sola (`Brownout`) | Pruebe otro puerto USB de la PC o un hub con alimentación. Si sigue, agregue un capacitor electrolítico de 100 a 470 µF entre el riel rojo (+) y el azul (−), pata larga al (+) |
 | `OLED: NO encontrada` | SDA y SCL invertidos (SDA = A4, SCL = A5) o falta VCC/GND |
 | La OLED muestra basura | Es de 1.3": ponga `OLED_SH1106 1` |
 | `ESP32-CAM: NO responde` | IO14→pin 2, GND común, `USAR_CAMARA 1`, modo USO; espere a que la cámara arranque |
