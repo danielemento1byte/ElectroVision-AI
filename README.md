@@ -58,20 +58,20 @@ pruebas/
 
 **Lo que solo usted puede hacer:** armar el circuito y validarlo con un multímetro. Si agrega la cámara, tomar las fotos de **sus** componentes con **su** ESP32-CAM y entrenar (un comando): ninguna red entrenada con fotos ajenas reconocerá bien las piezas bajo su cámara y su iluminación.
 
-**Versión básica sin cámara (la de la exposición):** el firmware del Arduino ya viene con `#define USAR_CAMARA 0`, LEDs y buzzer y haga solo las partes 1, 2, 3, 5, 6 y 7 de la guía. El inspector decide igual; la cámara solo agrega la comparación aspecto-función.
+**Versión básica sin cámara (la de la exposición):** el firmware del Arduino ya viene con `#define USAR_CAMARA 0`, LEDs y buzzer, y la [guía](INSTALACION.md) cubre solo el Arduino. La cámara ESP32-CAM con IA es una ampliación opcional, documentada aparte en [AMPLIACION_CAMARA.md](AMPLIACION_CAMARA.md); en nuestras pruebas de armado no funcionó de forma confiable.
 
 ---
 
 ## Manual de instalación y uso
 
-**Siga la [Guía de instalación y armado paso a paso](INSTALACION.md)** ([PDF para imprimir](docs/INSTALACION.pdf)). Está escrita para quien usa Arduino, ESP32-CAM y Python por primera vez. Indica qué cable va en qué agujero de la protoboard, con un dibujo por paso, y cuándo enchufar cada placa.
+**Siga la [Guía de instalación y armado paso a paso](INSTALACION.md)** ([PDF para imprimir](docs/INSTALACION.pdf)). Está escrita para quien usa Arduino y Python por primera vez (la cámara está aparte, en [AMPLIACION_CAMARA.md](AMPLIACION_CAMARA.md)). Indica qué cable va en qué agujero de la protoboard, con un dibujo por paso, y cuándo enchufar cada placa.
 
-![Circuito completo](docs/img/10_circuito_completo.png)
+![Circuito completo: Arduino, zócalo, OLED, LEDs y buzzer](docs/img/06_leds_buzzer_boton.png)
 
 En resumen:
-1. Instale Python (marcando «Add python.exe to PATH») y el Arduino IDE con las placas *esp32* y la librería *SSD1306Ascii*.
+1. Instale Python (marcando «Add python.exe to PATH») y el Arduino IDE con la librería *SSD1306Ascii* (las placas *esp32* solo hacen falta para la ampliación con cámara).
 2. Arme el circuito en la protoboard. El zócalo de prueba son los agujeros **a8 (T1), a13 (T2) y a18 (T3)**. Cada terminal lleva solo 3 cables: el circuito completo básico usa 16 cables macho-macho y 4 hembra-macho (13 en la versión mínima sin LEDs).
-3. La ESP32-CAM queda en un soporte fijo mirando al zócalo y se comunica con la PC **a través del USB del Arduino**. Hay 3 modos de cableado:
+3. *(Solo con la ampliación de cámara)* La ESP32-CAM queda en un soporte fijo mirando al zócalo y se comunica con la PC **a través del USB del Arduino**. Hay 3 modos de cableado:
 
 | Modo | Cables RESET→GND, pin 0→U0R, pin 1→U0T | Puente IO0↔GND | Para qué |
 |---|---|---|---|
@@ -79,8 +79,8 @@ En resumen:
 | FOTOS | puestos | quitado | tomar fotos desde el panel |
 | USO | quitados | quitado | inspeccionar y cargar el programa del Arduino |
 
-4. Doble clic en **`INICIAR_PANEL.bat`**: tome fotos (modo FOTOS), entrene, cargue el modelo (modo PROGRAMAR) e inspeccione (modo USO). Con `INICIAR_PANEL.bat --demo` el panel funciona sin hardware, con datos simulados.
-5. Para la exposición: marque **Voz** en la pestaña 1 del panel, o desconecte la laptop y use un power bank. La guía trae un guion de demostración y una lista de revisión (Parte 13).
+4. Doble clic en **`INICIAR_PANEL.bat`**, conecte el Arduino e inspeccione. *(Con la cámara: tome fotos en modo FOTOS, entrene, cargue el modelo en modo PROGRAMAR e inspeccione en modo USO.)* Con `INICIAR_PANEL.bat --demo` el panel funciona sin hardware, con datos simulados.
+5. Para la exposición: marque **Voz** en la pestaña 1 del panel, o desconecte la laptop y use un power bank. La guía trae un guion de demostración y una lista de revisión (Parte 8).
 
 **Armado final recomendado (mínimo de cables):**
 
@@ -155,7 +155,7 @@ Cada terminal tiene tres caminos: uno directo al ADC y dos a pines digitales, un
 
 **Alimentación:** todo se alimenta por el USB del Arduino (límite 500 mA). Presupuesto por la ley de corrientes de Kirchhoff (valores típicos): básica con LEDs y buzzer 109 mA, completa con LEDs, buzzer y cámara 289 mA: 58 % del límite, así que la ESP32-CAM funciona con sus 3 cables, sin capacitor. (Un servo habría llevado el total a 530 mA, por encima del USB: por eso el indicador son LEDs.)
 
-**Comunicación con la PC:** la ESP32-CAM no tiene USB propio; usa el del Arduino con los modos PROGRAMAR / FOTOS / USO descritos en la [guía](INSTALACION.md#parte-9-los-3-modos-de-cableado).
+**Comunicación con la PC:** la ESP32-CAM no tiene USB propio; usa el del Arduino con los modos PROGRAMAR / FOTOS / USO descritos en [AMPLIACION_CAMARA.md](AMPLIACION_CAMARA.md#parte-9-los-3-modos-de-cableado).
 > Retire la microSD de la ESP32-CAM: GPIO14 y GPIO15 son también líneas del lector SD.
 
 ## 3. Software
